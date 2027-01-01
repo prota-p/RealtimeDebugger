@@ -94,7 +94,7 @@
 
 ### CI
 
-- **実行条件**: `main` へのプッシュとプルリクエストの際に、GitHub Actions は `.github/workflows/ci.yml` に従って Windows 上でテストと依存関係のライセンス検査を実行する。テストには開発環境と同じ `dotnet dev.cs test` を使う
+- **実行条件**: `main` へのプッシュとプルリクエストの際に、GitHub Actions は `.github/workflows/ci.yml` に従って Windows 上でテストと依存関係のライセンス検査を実行する。テストには開発環境と同じ `dotnet dev.cs test` を使う。別のジョブが、全コミットに秘密情報が含まれていないかを gitleaks で検査する
 - **CPU 数による実行順序**: 使用可能な CPU が 4 個未満の場合、`dotnet dev.cs test` は、プロセスを起動しない層、結合テスト、ブラウザテストの順に、段階を分けて実行する。CPU が 2 個の環境で全層を並行して実行すると、プロセスの起動とブラウザの読み込みが数十秒遅れ、待機時間の上限を超えるためである
 - **成果物**: テストが成功すると、GitHub Actions は `dotnet dev.cs pack` で 2 つのパッケージを作成し、ジョブの成果物として 7 日間保存する
 - **リリース**: GitHub Actions は、リリース時も `.github/workflows/release.yml` に従い、同じ全テストが成功してからパッケージを作成する。CI では Unity の tarball を Unity にインストールして実行できないため、開発者はリリース前に開発環境で実環境テスト（`UnityPackageTests`）を実行する

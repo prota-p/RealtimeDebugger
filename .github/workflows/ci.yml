@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Look for secrets in every commit. A push is public at once, so this only notices one: the check before a push is what prevents it
+  # Look for secrets in the history, on a pull request to main and on a push to main. A push is public at once, and the rules know only some shapes,
+  # so this is one more chance to notice a secret, not a guarantee: the check before a push is what prevents one
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,19 +27,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every commit, not only the newest one
+          # The whole history and every branch, not only the newest commit
           fetch-depth: 0
 
       # Pinned by version and by the SHA-256 of the release asset (a tag or an asset can be replaced)
       - name: Install gitleaks
         run: |
-          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sSfL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
 
-      # --redact: a finding must not print the secret into a public log
+      # --diff-merges: git shows no diff for a merge commit by default, so what a merge itself adds would not be scanned.
+      # --redact with --verbose: a finding names its file, commit and rule in the public log, but not the secret
       - name: Scan
-        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner'
+        run: '"$RUNNER_TEMP/gitleaks" git --log-opts="--full-history --all --diff-merges=first-parent" --redact --verbose --no-banner'
 
   test:
     strategy:

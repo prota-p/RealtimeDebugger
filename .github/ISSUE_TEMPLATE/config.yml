@@ -1,5 +1,1 @@
 blank_issues_enabled: false
-contact_links:
-  - name: Report a vulnerability
-    url: https://github.com/prota-p/RealtimeDebugger/security/advisories/new
-    about: Not in a public issue. This form is visible only to you and the maintainer.

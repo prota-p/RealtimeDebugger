@@ -1,0 +1,77 @@
+@* A switch for choosing one (joined segments). The caller passes the semantic data-* and title of each segment, and the chosen mark (data-selected) is added here.
+   A switch for choosing one has this form anywhere on the screen (never line up segments outside this part. rule Arch.Ui.ControlsAreShared). *@
+@typeparam TValue
+
+<span class="segmented-choice" @attributes="AdditionalAttributes">
+    @foreach (var option in Options)
+    {
+        var selected = EqualityComparer<TValue>.Default.Equals(option, Value);
+        <ToolButton @key="option"
+                    Shape="ToolButtonShape.Segment"
+                    Emphasized="@(Emphasized?.Invoke(option) == true)"
+                    WayBack="@(WayBack?.Invoke(option) ?? ToolButtonWayBack.None)"
+                    @attributes="OptionAttributes?.Invoke(option)"
+                    data-selected="@(selected ? "true" : "false")"
+                    disabled="@(Disabled || OptionDisabled?.Invoke(option) == true)"
+                    StopPropagation="StopPropagation"
+                    OnClick="() => Select(option)">@if (OptionContent is { } content)
+                    {
+                        @content(option)
+                    }
+                    else
+                    {
+                        @Label!(option)
+                    }</ToolButton>
+    }
+</span>
+
+@code {
+    /// <summary>Values that can be chosen (in display order).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TValue> Options { get; set; } = [];
+
+    /// <summary>The current value (if it matches none, no segment is chosen).</summary>
+    [Parameter]
+    public TValue? Value { get; set; }
+
+    /// <summary>A segment was clicked (also called for the segment of the current value. The caller decides whether to do nothing for the same value).</summary>
+    [Parameter]
+    public EventCallback<TValue> OnSelect { get; set; }
+
+    /// <summary>Text of a segment (when there is no <see cref="OptionContent"/>).</summary>
+    [Parameter]
+    public Func<TValue, string>? Label { get; set; }
+
+    /// <summary>How to draw a segment whose content is more than text (with a mark added).</summary>
+    [Parameter]
+    public RenderFragment<TValue>? OptionContent { get; set; }
+
+    /// <summary>Segments whose fill when chosen differs from the ordinary chosen mark (a state that must not be overlooked. Recording in the toolbar).</summary>
+    [Parameter]
+    public Func<TValue, bool>? Emphasized { get; set; }
+
+    /// <summary>A segment that is the way back from an unusual state (LIVE while viewing a Recording).</summary>
+    [Parameter]
+    public Func<TValue, ToolButtonWayBack>? WayBack { get; set; }
+
+    /// <summary>Makes individual segments unclickable (<see cref="Disabled"/> is for the whole row).</summary>
+    [Parameter]
+    public Func<TValue, bool>? OptionDisabled { get; set; }
+
+    /// <summary>Semantic and auxiliary attributes of each segment (`data-*` / `title`). The surface for tests and CSS stays in the caller's vocabulary.</summary>
+    [Parameter]
+    public Func<TValue, IReadOnlyDictionary<string, object>>? OptionAttributes { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Does not propagate the click to the row, for use in a list where a row click has another meaning.</summary>
+    [Parameter]
+    public bool StopPropagation { get; set; }
+
+    /// <summary>Pass-through for attributes of the whole row (`data-*` / `title`).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task Select(TValue option) => OnSelect.InvokeAsync(option);
+}

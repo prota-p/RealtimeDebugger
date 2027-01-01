@@ -1,0 +1,40 @@
+/* Icons are drawn at the font size (1em), so the size of the mark is given by font size (this part's scoped CSS does not reach the root of a child part). */
+.obs-mark {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: var(--mark-size);
+    height: var(--mark-size);
+    font-size: var(--mark-size);
+    line-height: 1;
+}
+
+.obs-mark[data-mark="trace"],
+.obs-mark[data-mark="expression"] {
+    color: var(--tracepoint);
+}
+
+.obs-mark[data-mark="waitFinite"],
+.obs-mark[data-mark="waitInfinite"] {
+    color: var(--waitpoint);
+}
+
+.obs-mark[data-mark="read"] {
+    color: var(--live);
+}
+
+.obs-mark[data-mark="set"] {
+    color: var(--fg-muted);
+}
+
+/* Off is told by shape (hollow), with a weaker color too. Having a problem keeps the color of the base shape, and the `!` overlay (StateOverlay) tells it. */
+.obs-mark[data-mark-state="off"] {
+    color: var(--border-strong);
+}
+
+/* Value recording in a slot without a mark (a hint of where one can be placed) has the shape of off (hollow), but the color of its kind.
+   With the gray of off, it would sink below the wait hint of the same strength and not be visible (the slot, ObservationFrame, owns the strength). */
+[data-frame-placed="false"] .obs-mark[data-mark="trace"][data-mark-state="off"] {
+    color: var(--tracepoint);
+}

@@ -1,0 +1,15 @@
+@* Display telling that there is no content. A shared part so that each pane does not write the same thing. Pass a mark (Icon) only to tell the kind of the pane's content with the same mark as elsewhere. *@
+
+<p class="empty-state">@if (Icon is { } icon)
+    {
+        <Icon Name="icon" />
+    }<span>@Message</span></p>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Message { get; set; } = string.Empty;
+
+    /// <summary>Mark placed before the text (e.g. the camera of `Screen`). Without it, text only.</summary>
+    [Parameter]
+    public IconName? Icon { get; set; }
+}

@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- How dependencies are brought in (pinned in the lock, failure on an inconsistency, failure on a vulnerability advisory). The same for all of our own projects.
+       dev/samples is made the same by its own Directory.Build.props.
+       dev/unity is left out because Unity creates the csproj files and Packages/packages-lock.json pins the dependencies -->
+  <Import Project="$(MSBuildThisFileDirectory)../../DependencyPolicy.props" />
+
+</Project>

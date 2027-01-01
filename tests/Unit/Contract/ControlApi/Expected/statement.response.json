@@ -1,0 +1,90 @@
+{
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+  "projectStableKey": "src/Shop.Core",
+  "statement": {
+    "statementId": 0,
+    "file": "Orders/Checkout.cs",
+    "method": "Shop.Core.Checkout.Submit(Order)",
+    "span": {
+      "startLine": 40,
+      "startColumn": 9,
+      "endLine": 40,
+      "endColumn": 31
+    },
+    "locals": [
+      {
+        "name": "order",
+        "staticType": "Shop.Order"
+      },
+      {
+        "name": "item",
+        "staticType": null
+      }
+    ],
+    "focusLink": null
+  },
+  "latestObservedTickSeq": 12,
+  "observation": {
+    "statementId": 0,
+    "lastHitTickSeq": 11,
+    "latestTraceStatus": "recorded",
+    "latestTrace": {
+      "tickSeq": 11,
+      "hit": {
+        "locals": [
+          {
+            "name": "order",
+            "typeName": "Shop.Order",
+            "summary": "Order #42",
+            "kind": "object",
+            "children": [
+              {
+                "name": "Sku",
+                "typeName": "System.String",
+                "summary": "A-1",
+                "kind": "string",
+                "children": [],
+                "evaluationStatus": "ok"
+              },
+              {
+                "name": "_lines",
+                "typeName": "System.Int32",
+                "summary": "3",
+                "kind": "primitive",
+                "children": [],
+                "evaluationStatus": "ok",
+                "isNonPublic": true
+              },
+              {
+                "name": "Lines[9]",
+                "typeName": "",
+                "summary": "\u003Cindex out of range\u003E",
+                "kind": "unspecified",
+                "children": [],
+                "evaluationStatus": "indexOutOfRange"
+              }
+            ],
+            "evaluationStatus": "ok"
+          }
+        ],
+        "watchExpressions": [
+          {
+            "name": "order.Total",
+            "typeName": "System.Decimal",
+            "summary": "9.5",
+            "kind": "primitive",
+            "children": [],
+            "evaluationStatus": "ok"
+          }
+        ],
+        "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+        "statementId": 0,
+        "threadId": 7,
+        "at": "2026-09-28T12:00:01.2345678+09:00",
+        "executionNodeId": 0,
+        "seq": 0
+      }
+    }
+  }
+}

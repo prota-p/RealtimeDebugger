@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- How dependencies are brought in (pinned in the lock, failure on an inconsistency, failure on a vulnerability advisory). The same for all of our own projects.
+       Even though these are debuggee material, they are restored and run on this PC, so they are treated the same as the product.
+       Directory.Build.targets in the same folder does the instrumentation (props and targets have different names, so they do not hide each other) -->
+  <Import Project="$(MSBuildThisFileDirectory)../../DependencyPolicy.props" />
+
+</Project>

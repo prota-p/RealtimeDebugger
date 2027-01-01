@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- A debuggee that instruments a runtime async app (async that creates no state machine) and checks that its Execution Nodes form the same tree as with state machines.
+	     runtime async needs the .NET 11 runtime, hence net11.0. The library it calls is state machine async, with runtime async turned off (calls in both directions) -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<Features>$(Features);runtime-async=on</Features>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\StateMachineAsyncLibrary\StateMachineAsyncLibrary.csproj" />
+		<ProjectReference Include="..\..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+		<ProjectReference Include="..\..\..\src\Transformation\RealtimeDebugger.Transformation.csproj">
+			<ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+		</ProjectReference>
+	</ItemGroup>
+
+</Project>

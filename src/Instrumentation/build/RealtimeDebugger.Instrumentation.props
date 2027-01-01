@@ -1,0 +1,25 @@
+<Project>
+
+  <!--
+    ============================================================================
+    RealtimeDebugger instrumentation package: the part read before the project body
+
+    Nothing is decided here: the configuration and the output folders of the project are not known yet. This file only
+    arranges for decide.targets to be read after the project body and just before the output folders are decided:
+      - SDK-style projects: BeforeTargetFrameworkInferenceTargets (imported by Microsoft.NET.TargetFrameworkInference.targets)
+      - old-style projects: CustomBeforeMicrosoftCommonTargets (imported at the top of Microsoft.Common.CurrentVersion.targets)
+    A file that someone else hooked in earlier is still imported (by decide.targets).
+    Debuggees inside the repository and self-observation do not read this file; they read only the targets.
+    ============================================================================
+  -->
+
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
+    <_RtdbPreviousHook>$(BeforeTargetFrameworkInferenceTargets)</_RtdbPreviousHook>
+    <BeforeTargetFrameworkInferenceTargets>$(MSBuildThisFileDirectory)RealtimeDebugger.Instrumentation.decide.targets</BeforeTargetFrameworkInferenceTargets>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' != 'true'">
+    <_RtdbPreviousHook>$(CustomBeforeMicrosoftCommonTargets)</_RtdbPreviousHook>
+    <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)RealtimeDebugger.Instrumentation.decide.targets</CustomBeforeMicrosoftCommonTargets>
+  </PropertyGroup>
+
+</Project>

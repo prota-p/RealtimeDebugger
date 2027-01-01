@@ -1,0 +1,50 @@
+/* Appearance of one tree row. Indentation is received through --indent (depth). HeatBar owns heat; the row has only selection and hover. */
+
+.scope-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding-left: calc(var(--space-2) + var(--indent) * 12px);
+    border-bottom: 1px solid var(--border-row);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.scope-row:hover {
+    background-color: var(--bg-hover);
+}
+
+.scope-row[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+/* Blank for aligning the following columns of a row without children to rows with them (the same width as the expand button). */
+.scope-expander {
+    flex: 0 0 auto;
+    width: var(--row-height);
+}
+
+.scope-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scope-row-run > .scope-label {
+    color: var(--fg);
+}
+
+.scope-row-project > .scope-label,
+.scope-row-file > .scope-label {
+    color: var(--fg-muted);
+}
+
+.scope-badge {
+    color: var(--fg-muted);
+    font-size: calc(var(--ui-font-size) - 1px);
+}
+
+/* Notes on a run row (ambiguous successor, lag of the screen's copy). */
+.scope-badge-problem {
+    color: var(--warning);
+}

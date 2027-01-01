@@ -1,0 +1,97 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- Package information. The version and what is common to the packages are in Packaging.props -->
+  <Import Project="..\Packaging.props" />
+  <PropertyGroup>
+    <PackageId>RealtimeDebugger.Instrumentation</PackageId>
+    <!-- Symbols go to nuget.org's symbol server as a separate package (the PDB of the bundled Protocol too: RtdPackProtocol) -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <Description>Build-time instrumentation for RealtimeDebugger: rewrites the compiled assembly so that the debugger can watch the running app (heatmap, tracepoints, wait points) without breakpoints.</Description>
+    <PackageTags>debugger;instrumentation;observability;realtime</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="PACKAGE.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Fixtures" />
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Unit" />
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Architecture" />
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Benchmarks" />
+	<InternalsVisibleTo Include="RealtimeDebugger.Tests.Harness" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<PackageReference Include="Microsoft.Bcl.TimeProvider" Version="8.0.1" />
+	<!-- Dependencies of Protocol. Protocol is bundled in the package (below), so its dependencies flow to users as dependencies of this package -->
+	<PackageReference Include="Google.Protobuf" Version="3.33.5" />
+	<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
+	<PackageReference Include="System.Text.Json" Version="8.0.5" />
+	<PackageReference Include="System.Threading.Channels" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<!-- Protocol is not a separate package; it is bundled in lib\ of this package -->
+	<ProjectReference Include="..\Protocol\RealtimeDebugger.Protocol.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<None Include="build\*" Pack="true" PackagePath="build\" />
+	<None Include="buildMultiTargeting\*" Pack="true" PackagePath="buildMultiTargeting\" />
+  </ItemGroup>
+
+  <!--
+    Package contents: adds Protocol to lib\, and puts the rewriter (the publish output) in tools\net10.0\.
+    The rewriter is a tool that runs only at build time and does not go into the user's app. The targets in build\ point to this location
+  -->
+  <PropertyGroup>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);RtdPackProtocol</TargetsForTfmSpecificBuildOutput>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);RtdPackTransformer</TargetsForTfmSpecificContentInPackage>
+    <RtdTransformerPublishDir>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)rtd-transformer\</RtdTransformerPublishDir>
+  </PropertyGroup>
+
+  <Target Name="RtdPackProtocol" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'RealtimeDebugger.Protocol' and ('%(Extension)' == '.dll' or '%(Extension)' == '.xml' or '%(Extension)' == '.pdb')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RtdPackTransformer">
+    <RemoveDir Directories="$(RtdTransformerPublishDir)" />
+    <MSBuild Projects="..\Transformation\RealtimeDebugger.Transformation.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(RtdTransformerPublishDir);UseAppHost=false;PublishAot=false"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;NuGetPackOutput;PackageOutputPath" />
+    <ItemGroup>
+      <_RtdTransformerFile Include="$(RtdTransformerPublishDir)**\*" />
+      <TfmSpecificPackageFile Include="@(_RtdTransformerFile)" PackagePath="tools\net10.0\%(RecursiveDir)%(Filename)%(Extension)" />
+      <!-- Notices for the dependencies bundled by the rewriter (dotnet dev.cs pack creates them with NoticeForge and passes them) -->
+      <TfmSpecificPackageFile Include="$(RtdTransformerNotices)" PackagePath="tools\THIRD-PARTY-NOTICES.txt" Condition="'$(RtdTransformerNotices)' != ''" />
+      <!-- The rewriter compiled ahead of time, one folder per OS and CPU (dotnet dev.cs pack builds them and passes the folder that holds them).
+           The targets in build\ use the one for the machine that builds and fall back to tools\net10.0\ -->
+      <_RtdNativeTransformerFile Include="$(RtdNativeTransformersDir)**\*" Condition="'$(RtdNativeTransformersDir)' != ''" />
+      <TfmSpecificPackageFile Include="@(_RtdNativeTransformerFile)" PackagePath="tools\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <Compile Remove="Public\Instrumentation\**" />
+    <EmbeddedResource Remove="Public\Instrumentation\**" />
+    <None Remove="Public\Instrumentation\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Public\Instrumentation\ProjectRuntimeInstanceBase.cs" />
+  </ItemGroup>
+
+</Project>

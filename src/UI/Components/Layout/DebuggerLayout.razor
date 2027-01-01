@@ -1,0 +1,158 @@
+@* The outer frame of the window. Puts the toolbar at the top and the status bar at the bottom, and draws the Pane Arrangement in the area between.
+   The arrangement declaration decides what goes where; this holds only the current sizes, collapsing and maximizing. Never touches the store or the Focus. *@
+@inject IUiText UiText
+@implements IDisposable
+@inject PaneCatalog Catalog
+@inject PaneArrangementState ArrangementState
+@inject ViewOptions ViewOptions
+
+<IconSprite />
+@* The surface for operation popovers and the surface for the view options popover (each one per window). *@
+<OperationSurfacePane />
+<ViewOptionsPane />
+@* Invisible panes (Focus Policies). One of each per window, regardless of the composition of display panes. *@
+<RunFollowPolicyPane />
+<SeekPolicyPane />
+<FocusUrlPolicyPane />
+<FocusNodePolicyPane />
+<FocusPlacePolicyPane />
+<HoverTips />
+
+@* The panes in the arrangement area are laid flat under one parent, and only their positions are given by style. Neither maximizing nor switching the arrangement
+   changes the render tree, so panes are not recreated (scroll positions and view options do not return to their initial values). *@
+<div class="shell" data-shell="root" data-arrangement="@Arrangement.Name" data-maximized="@_memory.Maximized?.ToString()">
+    <div class="shell-bar">@RenderPane(PaneSlot.Toolbar, collapsed: false, PaneCollapse.None, headerVisible: false)</div>
+    <div class="shell-area">
+        @foreach (var pane in _panes)
+        {
+            <div class="shell-cell" @key="pane.Slot" style="@pane.Style">@RenderPane(pane.Slot, pane.IsCollapsed, pane.Collapse)</div>
+        }
+        @foreach (var splitter in _splitters)
+        {
+            <SplitterHandle @key="(Arrangement.Name, splitter.FrameId)"
+                            Orientation="@(splitter.Axis == SplitAxis.Rows ? SplitterOrientation.Horizontal : SplitterOrientation.Vertical)"
+                            Style="@splitter.Style"
+                            OnDragDelta="delta => Resize(splitter, delta)" />
+        }
+    </div>
+    <div class="shell-bar">@RenderPane(PaneSlot.StatusBar, collapsed: false, PaneCollapse.None, headerVisible: false)</div>
+</div>
+
+@code {
+    private const double MinPaneSize = 80;
+    private const double MaxColumnWidth = 720;
+    private const double MaxRowHeight = 640;
+
+    // What is remembered per arrangement (returns to initial values on reload). After switching away and back, the previous sizes and collapsing remain.
+    private readonly Dictionary<string, LayoutMemory> _memories = [];
+    private LayoutMemory _memory = default!;
+
+    private IReadOnlyList<PlacedPane> _panes = [];
+    private IReadOnlyList<PlacedSplitter> _splitters = [];
+    private PaneChromeLabels? _labels;
+
+    private PaneArrangement Arrangement => ArrangementState.Selected;
+
+    protected override void OnInitialized()
+    {
+        _labels = new PaneChromeLabels(UiText.CollapsePane, UiText.ExpandPane, UiText.CollapsePaneRow, UiText.ExpandPaneRow, UiText.MaximizePane, UiText.RestorePane, UiText.ViewOptionsTooltip);
+        ArrangementState.Changed += OnArrangementChanged;
+        Place();
+    }
+
+    public void Dispose() => ArrangementState.Changed -= OnArrangementChanged;
+
+    // The arrangement is changed by screen operations and by restoring from the URL, both of which happen on the renderer.
+    private void OnArrangementChanged()
+    {
+        Place();
+        StateHasChanged();
+    }
+
+    // Placements are rebuilt only when the state changes (the expression strings are not assembled on every render).
+    private void Place()
+    {
+        if (!_memories.TryGetValue(Arrangement.Name, out var memory))
+        {
+            memory = new LayoutMemory();
+            memory.Collapsed.UnionWith(PaneArrangementLayout.InitiallyCollapsed(Arrangement));
+            _memories[Arrangement.Name] = memory;
+        }
+
+        _memory = memory;
+        var layout = PaneArrangementLayout.Compute(Arrangement, memory.Sizes, memory.Collapsed, memory.Maximized);
+
+        // The DOM order is fixed to the slot order. Elements do not move when the arrangement changes, so a pane in both arrangements stays, scroll position included.
+        _panes = [.. layout.Panes.OrderBy(pane => pane.Slot)];
+        _splitters = layout.Splitters;
+    }
+
+    /// <summary>The current state of one arrangement. Sizes are held only for the frames that were changed (otherwise the initial value of the declaration).</summary>
+    private sealed class LayoutMemory
+    {
+        public Dictionary<string, double> Sizes { get; } = [];
+
+        public HashSet<PaneSlot> Collapsed { get; } = [];
+
+        public PaneSlot? Maximized { get; set; }
+    }
+
+    private RenderFragment RenderPane(PaneSlot slot, bool collapsed, PaneCollapse collapse, bool headerVisible = true) =>
+        @<PaneFrame Slot="slot"
+                    Title="@UiText.PaneTitle(slot)"
+                    TitleTooltip="@UiText.PaneTitleTooltip(slot)"
+                    Labels="_labels!"
+                    HeaderVisible="headerVisible"
+                    Collapse="collapse"
+                    Collapsed="collapsed"
+                    Maximized="_memory.Maximized == slot"
+                    HasViewOptions="ViewOptions.HasChoices(slot)"
+                    OnViewOptions="args => ViewOptions.OpenChooser(slot, args.ClientX, args.ClientY)"
+                    OnToggleCollapse="() => ToggleCollapse(slot)"
+                    OnToggleMaximize="() => ToggleMaximize(slot)">
+            @Content(slot)
+        </PaneFrame>;
+
+    private RenderFragment? Content(PaneSlot slot)
+    {
+        var placement = Catalog.Find(slot);
+
+        return placement is null
+            ? null
+            : @<DynamicComponent Type="placement.ComponentType" Parameters="placement.Parameters" />;
+    }
+
+    private void ToggleCollapse(PaneSlot slot)
+    {
+        var collapse = !_memory.Collapsed.Contains(slot);
+        foreach (var member in PaneArrangementLayout.CollapseGroup(Arrangement, slot))
+        {
+            if (collapse)
+            {
+                _memory.Collapsed.Add(member);
+            }
+            else
+            {
+                _memory.Collapsed.Remove(member);
+            }
+        }
+
+        Place();
+    }
+
+    // Maximizing does not undo collapsing (restoring returns to the original collapsing). The content of the one maximized pane is shown when the placements are built.
+    private void ToggleMaximize(PaneSlot slot)
+    {
+        _memory.Maximized = _memory.Maximized == slot ? null : slot;
+        Place();
+    }
+
+    private void Resize(PlacedSplitter splitter, double delta)
+    {
+        var max = splitter.Axis == SplitAxis.Rows ? MaxRowHeight : MaxColumnWidth;
+        // Even if the next move arrives before the re-render, the delta is added to the current value (the value the splitter holds is from render time).
+        var current = _memory.Sizes.GetValueOrDefault(splitter.FrameId, splitter.Size);
+        _memory.Sizes[splitter.FrameId] = Math.Clamp(current + (splitter.Direction * delta), splitter.MinSize ?? MinPaneSize, splitter.MaxSize ?? max);
+        Place();
+    }
+}

@@ -1,0 +1,68 @@
+/* Content of the full text dialog. ModalFrame owns the frame (backdrop and card). */
+
+/* Widens the maximum width of the frame (the default of ModalFrame is the width of a confirmation dialog. Full text is long). */
+.text-view-frame {
+    display: contents;
+    --modal-card-max-width: min(920px, 94vw);
+}
+
+.text-view {
+    display: grid;
+    gap: var(--space-2);
+    width: min(880px, calc(94vw - 2 * var(--space-3)));
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.text-view-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.text-view-title {
+    flex: 0 0 auto;
+    font-weight: 600;
+}
+
+.text-view-expression {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--tracepoint);
+    font-family: var(--font-code);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The full text wraps, and is selectable and copyable. If long, it scrolls inside (the dialog never gets taller than the window). */
+.text-view-text {
+    max-height: min(480px, 60vh);
+    overflow: auto;
+    padding: var(--space-2);
+    border: 1px solid var(--border);
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.text-view-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: var(--fg-muted);
+}
+
+.text-view-read-at {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.text-view-note {
+    color: var(--warning);
+}

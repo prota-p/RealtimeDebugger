@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <!-- The bundled icons (drawn in-house) are kept as SVG files; IconSprite reads them at run time and inlines them. -->
+    <EmbeddedResource Include="Components\Shared\Icons\general\*.svg" LogicalName="icons/general/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Components\Shared\Icons\marks\*.svg" LogicalName="icons/marks/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Fixtures" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Unit" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Architecture" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Benchmarks" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Observation\RealtimeDebugger.Observation.csproj" />
+  </ItemGroup>
+
+</Project>

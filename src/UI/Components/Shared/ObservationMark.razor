@@ -1,0 +1,60 @@
+@* One observation mark. Shape = kind, fill = state (coding-standards-ui.md「粒度と種類のアイコン」). The size is the same regardless of where it is placed (--mark-size).
+   Having a problem, waiting and dimmed are told by a state overlay (StateOverlay) on the base shape. Without an overlay, it is not wrapped.
+   Meaning goes in data-mark / data-mark-state, and appearance in class. Whether it is clickable is decided by where it is placed (this part is not clickable). *@
+
+@if (Overlay == StateOverlayKind.None && !Dim)
+{
+    @Mark
+}
+else
+{
+    <StateOverlay Overlay="Overlay" Dim="Dim">@Mark</StateOverlay>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ObservationMarkKind Kind { get; set; }
+
+    [Parameter]
+    public ObservationMarkState State { get; set; }
+
+    /// <summary>Waiting (for the reply to a request, or the report of a judgement). Takes precedence over having a problem (because the reply changes the state).</summary>
+    [Parameter]
+    public bool Waiting { get; set; }
+
+    /// <summary>Dims it (the focused run does not have that project).</summary>
+    [Parameter]
+    public bool Dim { get; set; }
+
+    /// <summary>Text for screen readers and hover. Prose, so the caller passes it from IUiText.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    private StateOverlayKind Overlay => Waiting
+        ? StateOverlayKind.Waiting
+        : State == ObservationMarkState.Problem ? StateOverlayKind.Problem : StateOverlayKind.None;
+
+    private RenderFragment Mark => @<span class="obs-mark" data-mark="@DataValue.Of(Kind)" data-mark-state="@DataValue.Of(State)"><Icon Name="IconOf(Kind, State)" Label="@Label" /></span>;
+
+    // Only value recording off (hollow) has a state variant (shape). Having a problem is overlaid on the base shape (filled).
+    internal static IconName IconOf(ObservationMarkKind kind, ObservationMarkState state) => (kind, state) switch
+    {
+        (ObservationMarkKind.Trace, ObservationMarkState.Off) => IconName.MarkTraceOff,
+        (ObservationMarkKind.Trace, _) => IconName.MarkTrace,
+        (ObservationMarkKind.WaitFinite, _) => IconName.MarkWaitFinite,
+        (ObservationMarkKind.WaitInfinite, _) => IconName.MarkWaitInfinite,
+        (ObservationMarkKind.Expression, _) => IconName.MarkExpression,
+        (ObservationMarkKind.Set, _) => IconName.Checklist,
+        _ => IconName.Eye,
+    };
+
+    // How the wait shape is chosen (the same one for the intent marks and the held mark HeldMark): infinite = round pause, finite = round clock.
+    internal static ObservationMarkKind WaitKindOf(bool infinite) => infinite ? ObservationMarkKind.WaitInfinite : ObservationMarkKind.WaitFinite;
+
+    /// <summary>From the length of the placed wait. The hint of a slot with nothing placed (null) is the finite shape, which a click places.</summary>
+    internal static ObservationMarkKind WaitKindOf(TimeSpan? wait) => WaitKindOf(wait == System.Threading.Timeout.InfiniteTimeSpan);
+
+    internal static ObservationMarkKind WaitKindOf(HeldKind kind) => WaitKindOf(kind == HeldKind.Infinite);
+
+    internal static bool IsWait(ObservationMarkKind kind) => kind is ObservationMarkKind.WaitFinite or ObservationMarkKind.WaitInfinite;
+}

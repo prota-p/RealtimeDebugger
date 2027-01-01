@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(dotnet test:*)"
+    ]
+  }
+}

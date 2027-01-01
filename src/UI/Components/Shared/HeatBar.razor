@@ -1,0 +1,18 @@
+@* Heat bar. Strength = Age (the --heat token), length = the ratio of statements underneath hit within the fade window. Meaning goes in data-*. *@
+
+<span class="heat-bar"
+      data-intensity="@Heat.Intensity"
+      data-hit-ratio="@Heat.HitRatioPercent"
+      title="@Title"
+      style="@HeatStyle.For(Heat.Intensity) --hit-ratio: @(Heat.HitRatioPercent)%;">
+    <span class="heat-bar-fill"></span>
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public HeatSummary Heat { get; set; } = HeatSummary.Cold;
+
+    /// <summary>Hover (how to read the bar). Prose, so the caller passes it from IUiText.</summary>
+    [Parameter, EditorRequired]
+    public string? Title { get; set; }
+}

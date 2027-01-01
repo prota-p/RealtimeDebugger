@@ -1,0 +1,38 @@
+@* State overlay (coding-standards-ui.md「粒度と種類のアイコン」). Wraps the mark of the target (ChildContent) and overlays states in the same form on any mark:
+   has a problem = `!` in the warning color at the bottom right, waiting = the spinning mark, dimmed = the strength of the mark (the run does not have the project). Never make a shape per combination of target and state.
+   Without a mark given, only the same `!` is put in the place of the mark (where the mark of the target is not shown: notice bars, Recordings rows, Trace Log nodes).
+   Meaning goes in data-mark-overlay / data-mark-dim. The hover (title) passes through, and Label is for screen readers. The caller passes both. *@
+
+<span class="state-overlay@(ChildContent is null ? " state-overlay-alone" : null)"
+      data-mark-overlay="@(Effective == StateOverlayKind.None ? null : DataValue.Of(Effective))"
+      data-mark-dim="@(Dim && ChildContent is not null ? "true" : null)"
+      role="@(Label is null ? null : "img")"
+      aria-label="@Label"
+      @attributes="AdditionalAttributes">@if (ChildContent is not null)
+    {<span class="state-overlay-mark">@ChildContent</span>}@if (Effective == StateOverlayKind.Problem)
+    {<span class="state-overlay-problem" aria-hidden="true"><Icon Name="IconName.MarkProblem" /></span>}
+    else if (Effective == StateOverlayKind.Waiting)
+    {<PendingMark Overlay="true" />}</span>
+
+@code {
+    /// <summary>The mark of the target. null puts only `!` in the place of the mark (<see cref="Overlay"/> is not looked at).</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public StateOverlayKind Overlay { get; set; }
+
+    /// <summary>Dims the mark (does not work in the current run. Neither a problem nor waiting).</summary>
+    [Parameter]
+    public bool Dim { get; set; }
+
+    /// <summary>Text for screen readers. Prose, so the caller passes it from IUiText.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>Pass-through for the hover (`title`) and the host's attributes for reading (`data-*`).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private StateOverlayKind Effective => ChildContent is null ? StateOverlayKind.Problem : Overlay;
+}

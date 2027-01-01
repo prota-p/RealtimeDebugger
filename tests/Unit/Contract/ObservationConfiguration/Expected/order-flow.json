@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "注文の流れ",
+  "note": "Submit から決済まで",
+  "rows": [
+    {
+      "project": "src/Shop.Web",
+      "statementId": 12,
+      "trace": {
+        "enabled": true,
+        "expressions": [
+          {
+            "expression": "order.Total"
+          },
+          {
+            "expression": "order.Lines",
+            "extent": {
+              "depth": 1,
+              "elements": 10,
+              "chars": 4000
+            },
+            "steps": 20000
+          }
+        ]
+      },
+      "note": "合計の確定",
+      "anchor": {
+        "file": "Pages/Checkout.razor.cs",
+        "method": "Shop.Web.Pages.Checkout.Submit()",
+        "text": "var total = order.Total;",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Web",
+      "statementId": 3,
+      "trace": {
+        "enabled": true
+      },
+      "anchor": {
+        "file": "Pages/Cart.razor.cs",
+        "method": "Shop.Web.Pages.Cart.OnInitialized()",
+        "text": "Load();",
+        "occurrence": 1
+      }
+    },
+    {
+      "project": "src/Shop.Web",
+      "statementId": 14,
+      "wait": {
+        "ms": "infinite"
+      },
+      "note": "決済の直前で止める",
+      "anchor": {
+        "file": "Pages/Checkout.razor.cs",
+        "method": "Shop.Web.Pages.Checkout.Submit()",
+        "text": "await payment.PayAsync(order);",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Core",
+      "statementId": 0,
+      "trace": {
+        "enabled": true,
+        "expressions": [
+          {
+            "expression": "new Shop.Money(rule.Rate).Amount"
+          }
+        ],
+        "locals": false
+      },
+      "wait": {
+        "ms": 2147483647
+      },
+      "anchor": {
+        "file": "Pricing/PriceRule.cs",
+        "method": "Shop.Core.Pricing.PriceRule.Apply(Order)",
+        "text": "var rate = rule.Rate;",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Core",
+      "statementId": 1,
+      "wait": {
+        "ms": 1
+      },
+      "anchor": {
+        "file": "Pricing/PriceRule.cs",
+        "method": "Shop.Core.Pricing.PriceRule.Apply(Order)",
+        "text": "return rate * order.Total;",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Core",
+      "statementId": 2,
+      "trace": {
+        "enabled": false,
+        "expressions": [
+          {
+            "expression": "rate"
+          }
+        ]
+      },
+      "wait": {
+        "ms": 700
+      },
+      "note": "切った記録（式は残す）",
+      "anchor": {
+        "file": "Pricing/PriceRule.cs",
+        "method": "Shop.Core.Pricing.PriceRule.Apply(Order)",
+        "text": "Log(rate);",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Core",
+      "statementId": 5,
+      "note": "あとで見る",
+      "anchor": {
+        "file": "Pricing/PriceRule.cs",
+        "method": "Shop.Core.Pricing.PriceRule.Apply(Order)",
+        "text": "Audit(order);",
+        "occurrence": 0
+      }
+    }
+  ]
+}

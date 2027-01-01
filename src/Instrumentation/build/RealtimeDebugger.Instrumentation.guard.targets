@@ -1,0 +1,134 @@
+<Project>
+
+  <!--
+    ============================================================================
+    Keeps instrumented assemblies where they belong. Read by RealtimeDebugger.Instrumentation.targets in projects that use the package.
+
+      - what a project reference gets: the plain copy, unless the referencing project is instrumented too
+      - RTDB001: instrumenting without a separate obj stops the build
+      - healing: the traces of an instrumented build in the usual obj make the project compile again
+      - one line that says the project is instrumented, or why it is not although the marker is on
+      - RTDB004: a marker that was ignored
+      - the check at publish and pack (exit.targets)
+    ============================================================================
+  -->
+
+  <Import Project="$(MSBuildThisFileDirectory)RealtimeDebugger.Instrumentation.exit.targets" />
+
+  <PropertyGroup>
+    <_RtdbPlainDir>$(RtdbWorkDir)\plain\</_RtdbPlainDir>
+    <_RtdbPlainAssembly>$(_RtdbPlainDir)$(TargetName)$(TargetExt)</_RtdbPlainAssembly>
+    <!-- Guards do nothing in design-time builds and in the temporary project of WPF (decide.targets) -->
+    <_RtdbGuarded Condition="'$(DesignTimeBuild)' != 'true' and '$(_RtdbIsWpfTemporary)' != 'true'">true</_RtdbGuarded>
+    <!-- Asked of the inputs again, so that it is also seen when decide.targets was not read -->
+    <_RtdbRequested Condition="'$(RtdbInstrument)' == 'true' or '$(_RtdbActive)' == 'true'">true</_RtdbRequested>
+  </PropertyGroup>
+
+  <!--
+    ■ Project references
+    An instrumented project answers with the copy it kept from before the rewrite, and says in metadata where the instrumented one is.
+    Only a project that is instrumented itself takes that one. So a test project, a tool, or a project that has never heard of this package
+    keeps an ordinary output, although the referenced project is built only once (in VS nobody else would build a plain one).
+  -->
+  <Target Name="RtdbKeepPlainCopy"
+          BeforeTargets="RtdbInstrumentBuildOutput"
+          Condition="'$(_RtdbGuarded)' == 'true' and '$(_RtdbActive)' == 'true'"
+          Inputs="@(IntermediateAssembly);@(_DebugSymbolsIntermediatePath)"
+          Outputs="$(RtdbStampFile)">
+    <PropertyGroup>
+      <!-- An item list is not expanded in the argument of a property function, so it goes through a property -->
+      <_RtdbIntermediate>@(IntermediateAssembly->'%(FullPath)')</_RtdbIntermediate>
+      <_RtdbAlreadyInstrumented>$([System.IO.File]::ReadAllText('$(_RtdbIntermediate)').Contains('$(_RtdbMapName)'))</_RtdbAlreadyInstrumented>
+    </PropertyGroup>
+    <Copy Condition="'$(_RtdbAlreadyInstrumented)' != 'True'" SourceFiles="@(IntermediateAssembly);@(_DebugSymbolsIntermediatePath)" DestinationFolder="$(_RtdbPlainDir)" />
+  </Target>
+
+  <Target Name="RtdbAnswerPlainAssembly" AfterTargets="GetTargetPathWithTargetPlatformMoniker" Condition="'$(_RtdbActive)' == 'true'">
+    <ItemGroup>
+      <_RtdbOwnTargetPath Include="@(TargetPathWithTargetPlatformMoniker)" />
+      <TargetPathWithTargetPlatformMoniker Remove="@(TargetPathWithTargetPlatformMoniker)" />
+      <TargetPathWithTargetPlatformMoniker Include="@(_RtdbOwnTargetPath->'$(_RtdbPlainAssembly)')" RtdbInstrumentedAssembly="$(TargetPath)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RtdbTakeInstrumentedReferences" AfterTargets="ResolveProjectReferences" Condition="'$(_RtdbActive)' == 'true'">
+    <ItemGroup>
+      <_RtdbInstrumentedReference Include="@(_ResolvedProjectReferencePaths)" Condition="'%(_ResolvedProjectReferencePaths.RtdbInstrumentedAssembly)' != ''" />
+      <_ResolvedProjectReferencePaths Remove="@(_RtdbInstrumentedReference)" />
+      <_ResolvedProjectReferencePaths Include="@(_RtdbInstrumentedReference->'%(RtdbInstrumentedAssembly)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- References are resolved by looking next to the DLL, so what that finds next to the usual output goes next to the plain copy too:
+       the documentation, the satellite assemblies, and dependencies referenced as files
+       (dependencies from packages and projects are resolved by the referencing project itself) -->
+  <Target Name="RtdbCompletePlainFolder" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(_RtdbGuarded)' == 'true' and '$(_RtdbActive)' == 'true'">
+    <ItemGroup>
+      <_RtdbPlainNeighbor Include="@(FinalDocFile)" Condition="Exists('%(FullPath)')" />
+      <_RtdbPlainNeighbor Include="@(IntermediateSatelliteAssembliesWithTargetPath)">
+        <Sub>%(IntermediateSatelliteAssembliesWithTargetPath.Culture)\</Sub>
+      </_RtdbPlainNeighbor>
+      <_RtdbPlainNeighbor Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' == '' and '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' != 'ProjectReference'">
+        <Sub>%(ReferenceCopyLocalPaths.DestinationSubDirectory)</Sub>
+      </_RtdbPlainNeighbor>
+      <!-- Recorded in every build: clean deletes what is recorded, and a build deletes what is no longer recorded -->
+      <FileWrites Include="$(_RtdbPlainAssembly)" />
+      <FileWrites Include="@(_DebugSymbolsIntermediatePath->'$(_RtdbPlainDir)%(Filename)%(Extension)')" />
+      <FileWrites Include="@(_RtdbPlainNeighbor->'$(_RtdbPlainDir)%(Sub)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RtdbPlainNeighbor)" DestinationFiles="@(_RtdbPlainNeighbor->'$(_RtdbPlainDir)%(Sub)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- ■ RTDB001. The next plain build would take an instrumented DLL in the usual obj for up to date -->
+  <Target Name="RtdbCheckSeparation" BeforeTargets="PrepareForBuild;CoreCompile" Condition="'$(_RtdbGuarded)' == 'true' and '$(_RtdbRequested)' == 'true'">
+    <!-- Compared as full paths: outside Windows the SDK rewrites the separators of IntermediateOutputPath, and the text no longer starts with what was set -->
+    <PropertyGroup>
+      <_RtdbObjInUse>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_RtdbObjInUse>
+      <_RtdbObjExpected>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_RtdbSeparatedObj)'))</_RtdbObjExpected>
+    </PropertyGroup>
+    <Error Code="RTDB001" Condition="'$(_RtdbActive)' != 'true' or !$(_RtdbObjInUse.StartsWith('$(_RtdbObjExpected)'))"
+           Text="$(MSBuildProjectName) would be instrumented in the usual intermediate folder ($(IntermediateOutputPath)), and the next plain build would pick it up. Something sets IntermediateOutputPath, BeforeTargetFrameworkInferenceTargets or CustomBeforeMicrosoftCommonTargets over the value of the RealtimeDebugger.Instrumentation package." />
+  </Target>
+
+  <!--
+    ■ Healing
+    The traces can come from a package version that did not separate the output, or from one output folder (-o) used by both kinds of build.
+    deps.json has to name the runtime exactly when the build is instrumented, and its own up-to-date check does not notice that the runtime came or went.
+  -->
+  <Target Name="RtdbHeal" BeforeTargets="CoreCompile" Condition="'$(_RtdbGuarded)' == 'true'">
+    <PropertyGroup>
+      <_RtdbCompileAgain Condition="'$(_RtdbActive)' != 'true' and Exists('$(RtdbStampFile)')">true</_RtdbCompileAgain>
+      <_RtdbCompileAgain Condition="'$(_RtdbActive)' == 'true' and !Exists('$(_RtdbPlainAssembly)')">true</_RtdbCompileAgain>
+    </PropertyGroup>
+    <Delete Condition="'$(_RtdbCompileAgain)' == 'true'" Files="@(IntermediateAssembly);$(RtdbStampFile)" />
+    <PropertyGroup Condition="Exists('$(ProjectDepsFilePath)')">
+      <_RtdbDepsNamesRuntime>$([System.IO.File]::ReadAllText('$(ProjectDepsFilePath)').Contains('RealtimeDebugger.Instrumentation.dll'))</_RtdbDepsNamesRuntime>
+      <_RtdbDepsStale Condition="'$(_RtdbActive)' == 'true' and '$(_RtdbDepsNamesRuntime)' != 'True'">true</_RtdbDepsStale>
+      <_RtdbDepsStale Condition="'$(_RtdbActive)' != 'true' and '$(_RtdbDepsNamesRuntime)' == 'True'">true</_RtdbDepsStale>
+    </PropertyGroup>
+    <Delete Condition="'$(_RtdbDepsStale)' == 'true'" Files="$(ProjectDepsFilePath)" />
+  </Target>
+
+  <!-- ■ Say it. Looks at the DLL, because the rewriter leaves some assemblies as they are -->
+  <Target Name="RtdbReport" AfterTargets="RtdbInstrumentBuildOutput" Condition="'$(_RtdbGuarded)' == 'true' and '$(_RtdbActive)' == 'true'">
+    <PropertyGroup>
+      <_RtdbIntermediate>@(IntermediateAssembly->'%(FullPath)')</_RtdbIntermediate>
+      <_RtdbIsInstrumented>$([System.IO.File]::ReadAllText('$(_RtdbIntermediate)').Contains('$(_RtdbMapName)'))</_RtdbIsInstrumented>
+    </PropertyGroup>
+    <Message Importance="High" Condition="'$(_RtdbIsInstrumented)' == 'True'" Text="RealtimeDebugger: $(MSBuildProjectName) is instrumented ($(_RtdbReason))" />
+    <Message Importance="High" Condition="'$(_RtdbIsInstrumented)' != 'True'" Text="RealtimeDebugger: $(MSBuildProjectName) is not instrumented although it was requested ($(_RtdbReason)): it has no portable PDB in a separate file (DebugType is '$(DebugType)'), is strong-name signed, or has no statements" />
+  </Target>
+
+  <!-- An ignored marker changes nothing in the outputs, so VS would find the project up to date and skip the build that warns -->
+  <ItemGroup Condition="'$(_RtdbMarkerFile)' != '' and '$(_RtdbMarkerAccepted)' != 'True'">
+    <UpToDateCheckInput Include="$(_RtdbMarkerFile)" />
+  </ItemGroup>
+
+  <!-- VS does not notice when an ignored marker is corrected, because it was not imported. So the warning says to reload -->
+  <Target Name="RtdbReportMarker" BeforeTargets="CoreCompile" Condition="'$(_RtdbGuarded)' == 'true' and '$(_RtdbMarkerFile)' != ''">
+    <Warning Code="RTDB004" File="$(_RtdbMarkerFile)" Condition="'$(_RtdbMarkerAccepted)' != 'True'"
+             Text="The marker at $(_RtdbMarkerFile) holds more than the three plain values RtdbAuto, RtdbOnly and RtdbExcept (and comments), so it was ignored. Correct it, or delete it and start rtd, which writes a new one. In Visual Studio, also reload the solution afterwards." />
+    <Message Importance="High" Condition="'$(_RtdbMarkerOn)' == 'true' and '$(_RtdbActive)' != 'true'" Text="RealtimeDebugger: $(MSBuildProjectName) is not instrumented: $(_RtdbReason)" />
+  </Target>
+
+</Project>

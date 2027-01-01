@@ -1,0 +1,28 @@
+/* Frame of the dialog. Darkens the background and puts the card in the center. Only the width limit of the card is widened, by users with wide content through an inherited variable. */
+
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--overlay);
+}
+
+.modal-card {
+    min-width: 320px;
+    max-width: var(--modal-card-max-width, 480px);
+    padding: var(--space-3);
+    border: 1px solid var(--border-elevated);
+    border-radius: 4px;
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-elevated);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.modal-card:focus {
+    outline: none;
+}

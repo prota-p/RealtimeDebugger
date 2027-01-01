@@ -1,0 +1,21 @@
+<Project>
+
+  <!--
+    How dependencies (NuGet) are brought in. Applies to every project that we restore and run ourselves
+    (imported by the Directory.Build.props of src/, tests/, dev/tools/, and dev/samples/, and by the one outside them,
+    dev/unity/RtdUnityPlugins).
+    Do not put this in a Directory.Build.props at the repository root (it would also apply to projects that are not ours, such as the csproj files that Unity creates).
+  -->
+  <PropertyGroup>
+    <!-- Pin the versions of dependencies in packages.lock.json (the lock is checked into git) -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Fail the restore on an inconsistency with the lock (never rewrite it silently).
+         Only when adding or upgrading a dependency, restore with -p:RestoreLockedMode=false to rewrite the lock, and look at the newly added dependencies in the diff of the lock (AGENTS.md「Build and test」) -->
+    <RestoreLockedMode>true</RestoreLockedMode>
+    <!-- Fail the build if there is a vulnerability with a published advisory, including in transitive dependencies -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,40 @@
+/* The outer frame of the window. Between the top and bottom bars (toolbar, status bar) is the area of the Pane Arrangement.
+   Positions and sizes within the area are received through styles made from the arrangement declaration. This decides only the structure. */
+
+.shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+.shell-bar {
+    display: flex;
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+.shell-area {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.shell-cell {
+    position: absolute;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* The handles of the arrangement are only those directly under the area (must not reach handles inside panes, e.g. the column width of the Trace Log). */
+.shell-area > ::deep .splitter {
+    position: absolute;
+}
+
+/* While maximized, the bars and splitters are hidden (only one pane is shown over the whole area by style). */
+.shell[data-maximized] .shell-bar,
+.shell[data-maximized] .shell-area > ::deep .splitter {
+    display: none;
+}

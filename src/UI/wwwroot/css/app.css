@@ -1,0 +1,61 @@
+/* Holds only the overall background and host-side elements (the Blazor error UI etc.).
+   The look of components is in each .razor.css (scoped CSS). */
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-page);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    line-height: var(--line-height);
+}
+
+#app {
+    height: 100%;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+#blazor-error-ui {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 1000;
+    display: none;
+    width: 100%;
+    padding: var(--space-3);
+    background: var(--bg-header);
+    border-top: 1px solid var(--lost);
+    color: var(--fg);
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    float: right;
+}
+
+/* The box of HoverTips. It is created outside the component tree (one box for the whole screen), so its look is here and not in a scoped stylesheet. */
+.hover-tip {
+    position: fixed;
+    z-index: 950;
+    max-width: 440px;
+    padding: var(--space-1) var(--space-2);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-elevated);
+    border-radius: 3px;
+    box-shadow: var(--shadow-elevated);
+    color: var(--fg);
+    font-size: var(--ui-font-size);
+    line-height: 1.45;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}

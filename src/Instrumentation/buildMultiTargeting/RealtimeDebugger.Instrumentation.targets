@@ -1,0 +1,6 @@
+<Project>
+
+  <!-- Pack of a project with several TargetFrameworks runs in the outer build, which NuGet gives this file and not the ones in build\ -->
+  <Import Project="$(MSBuildThisFileDirectory)..\build\RealtimeDebugger.Instrumentation.exit.targets" />
+
+</Project>

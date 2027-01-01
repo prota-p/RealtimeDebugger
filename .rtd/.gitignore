@@ -1,0 +1,6 @@
+# This repository tracks the skill file in this folder (SKILL.md), so it keeps its own rules here instead of the "ignore everything" file the debugger writes when none exists.
+# Observation configuration (the defaults of this PC), the switch for instrumentation the debugger writes at startup, and the output of run facts stay out of git.
+config/
+instrument.props
+session/
+recordings/

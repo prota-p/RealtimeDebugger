@@ -1,0 +1,76 @@
+/* Column layout of an always-on item (2 tiers): the heat and T / W columns of rows are left empty, and the body and `⋯` are at the same positions as in rows (the marks stay vertically aligned across groups). */
+
+.always-item {
+    display: grid;
+    grid-template-columns: 144px minmax(0, 1fr) 24px;
+    grid-template-rows: var(--row-height) var(--row-height);
+    align-items: center;
+    gap: 0 var(--space-2);
+    height: calc(var(--row-height) * 2);
+    padding: 0 max(var(--space-2), calc(100cqi - 1100px)) 0 var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.always-item > :not(.always-main) {
+    grid-row: 1;
+}
+
+.always-main {
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+}
+
+.always-item:hover {
+    background-color: var(--bg-hover);
+}
+
+.always-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    height: var(--row-height);
+    overflow: hidden;
+}
+
+/* The project and target never shrink; the window title (an extra) is cut with an ellipsis. */
+.always-project {
+    flex: 0 0 auto;
+    color: var(--fg);
+}
+
+.always-target {
+    flex: 0 0 auto;
+}
+
+.always-target-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.always-not-in-run {
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    font-style: italic;
+}
+
+.always-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.always-item:not(:hover):not(:focus-within) .always-actions ::deep [data-config-action="more"] {
+    visibility: hidden;
+}
+
+.always-item[data-pending="true"] {
+    opacity: 0.5;
+}

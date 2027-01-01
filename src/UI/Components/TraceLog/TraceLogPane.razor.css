@@ -1,0 +1,92 @@
+/* Container of the Trace Log. The bar of the order choice and the breadcrumbs (filter) at the top, and the rest goes to the virtualized list. TraceLogRowView owns the appearance of rows. */
+
+.trace-log {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    font-family: var(--font-code);
+    font-size: var(--code-font-size);
+}
+
+.trace-log-bar {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--border);
+    background-color: var(--bg-header);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.trace-log-rows {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* The way back to latest. Floats over the list, in the bottom right corner so that it does not hide too much of the rows. */
+.trace-log-rows ::deep [data-trace-log-action="latest"] {
+    position: absolute;
+    right: calc(var(--space-3) * 2);
+    bottom: var(--space-2);
+    height: var(--row-height);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-elevated);
+}
+
+/* Column widths (headers and rows align by the same values. Only here). The width of Place is from the view options, and Values takes all the rest. The indent is 14px per level (the width of the kind mark. A child's mark appears one column to the right of its parent's). */
+.trace-log {
+    --trace-indent: 14px;
+}
+
+.trace-log ::deep [data-column="time"],
+.trace-log ::deep [data-column-header="time"] {
+    width: 13ch;
+}
+
+.trace-log ::deep [data-column="tick"],
+.trace-log ::deep [data-column-header="tick"] {
+    width: 8ch;
+}
+
+.trace-log ::deep [data-column="thread"],
+.trace-log ::deep [data-column-header="thread"] {
+    width: 7ch;
+}
+
+.trace-log ::deep [data-column="project"],
+.trace-log ::deep [data-column-header="project"] {
+    width: 14ch;
+}
+
+.trace-log ::deep [data-column="place"],
+.trace-log ::deep [data-column-header="place"] {
+    width: var(--trace-place-width);
+}
+
+.trace-log ::deep [data-column="method"],
+.trace-log ::deep [data-column-header="method"] {
+    width: 22ch;
+}
+
+.trace-log ::deep [data-column="statementId"],
+.trace-log ::deep [data-column-header="statementId"] {
+    width: 6ch;
+}
+
+.trace-log ::deep [data-column="values"],
+.trace-log ::deep [data-column-header="values"] {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* The tree shown is older than the records (it is still being rebuilt). The mark of waiting and quiet text at the end of the bar: it tells, and asks for nothing. */
+.trace-log-behind {
+    margin-left: auto;
+    color: var(--fg-muted);
+    white-space: nowrap;
+}

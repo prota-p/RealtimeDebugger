@@ -1,0 +1,25 @@
+<Project>
+
+  <!-- How dependencies are brought in (pinned by lock, fails on a mismatch, fails on a vulnerability advisory). The same in all of our own projects -->
+  <Import Project="$(MSBuildThisFileDirectory)../DependencyPolicy.props" />
+
+  <!-- Applies the governance rules that read source (tests/Architecture/Analyzers) to test code. The Analyzer decides the scope of a rule from the Compilation.
+       Not applied to debuggees (apps the tests start), because they are not test code. Not applied to Analyzers itself either (circular) -->
+  <PropertyGroup>
+    <_RtdIsDebuggee>$(MSBuildProjectDirectory.Replace('\', '/').Contains('/tests/Debuggees/'))</_RtdIsDebuggee>
+    <_RtdAttachGovernance>false</_RtdAttachGovernance>
+    <_RtdAttachGovernance Condition="'$(_RtdIsDebuggee)' != 'true' and '$(MSBuildProjectName)' != 'RealtimeDebugger.Tests.Architecture.Analyzers'">true</_RtdAttachGovernance>
+  </PropertyGroup>
+
+  <!-- The mark that they were applied. It appears in the settings passed to the compiler (GeneratedMSBuildEditorConfig in obj), so the governance tests can check that none was missed -->
+  <PropertyGroup Condition="'$(_RtdAttachGovernance)' == 'true'">
+    <RtdGovernanceAttached>true</RtdGovernanceAttached>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_RtdAttachGovernance)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Architecture/Analyzers/RealtimeDebugger.Tests.Architecture.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <CompilerVisibleProperty Include="RtdGovernanceAttached" />
+  </ItemGroup>
+
+</Project>

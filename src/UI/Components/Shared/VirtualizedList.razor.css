@@ -1,0 +1,13 @@
+/* Container of the list = scroll parent. The spacers and the rows line up directly under it. Not involved in the appearance of the content. */
+
+.virtualized-list {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    /* The spacers change height when the range moves. The browser must not shift the scroll position to compensate. */
+    overflow-anchor: none;
+}
+
+.virtualized-list-spacer {
+    flex-shrink: 0;
+}

@@ -1,0 +1,37 @@
+@* Catches rendering exceptions of one pane (ui/problems.md「問題の表示」). Only the failed pane is replaced by one notice bar and "render again"; the other panes keep working.
+   Catches exceptions in rendering, lifecycle and events, and those the pane passed with DispatchExceptionAsync (re-render failures of RenderScheduler). *@
+@inherits ErrorBoundaryBase
+@inject IUiText UiText
+@inject ILogger<PaneErrorBoundary> Log
+
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    <NoticeBar Kind="renderFailed" Text="@UiText.PaneRenderFailed" Title="@CurrentException.Message">
+        <Actions>
+            <ToolButton data-pane-action="rerender" OnClick="Recover">@UiText.PaneRenderAgain</ToolButton>
+        </Actions>
+    </NoticeBar>
+}
+
+@code {
+    /// <summary>Which pane it is (a clue in the log).</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    protected override async Task OnErrorAsync(Exception exception)
+    {
+        var isRepeated = CurrentException is not null;
+        Log.LogError(exception, "Pane failed to render; showing the failure band instead. Pane={Pane}", Name);
+
+        // The renderer empties this part on every failure, and after a second failure in one batch that empty render is the last: draw again after the batch.
+        if (isRepeated)
+        {
+            await Task.Yield();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

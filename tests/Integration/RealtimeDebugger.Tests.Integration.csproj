@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Integration tests. Processes, WebSocket, DI and real time are real; the browser and the host are not used -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Protects the determinism of async tests with a build gate: synchronous blocking waits (xUnit1031) and
+         waits that do not propagate test cancellation (xUnit1051) are errors, so that they do not come back -->
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bunit" Version="2.9.0" />
+    <PackageReference Include="coverlet.collector" Version="8.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harness\RealtimeDebugger.Tests.Harness.csproj" />
+    <ProjectReference Include="..\Fixtures\RealtimeDebugger.Tests.Fixtures.csproj" />
+    <ProjectReference Include="..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Protocol\RealtimeDebugger.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+    <ProjectReference Include="..\..\src\Transformation\RealtimeDebugger.Transformation.csproj" />
+    <!-- The UI integration tests (bUnit + real DI + real debuggee) render the components -->
+    <ProjectReference Include="..\..\src\UI\RealtimeDebugger.UI.csproj" />
+    <!-- The debuggees that the tests start. The only purpose is that they are built before the tests -->
+    <ProjectReference Include="..\Debuggees\WorkloadApp\WorkloadApp.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\Debuggees\MessagePumpApp\MessagePumpApp.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+    <!-- net48 is a TFM that net10.0 cannot reference, so skip the check (the only purpose is the build order).
+         Only on Windows: elsewhere it cannot run, and it does not restore there (its lock holds the runtime identifier that the SDK adds on Windows) -->
+    <ProjectReference Include="..\Debuggees\NetFrameworkApp\NetFrameworkApp.csproj" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+    <!-- net11.0 is also a TFM that net10.0 cannot reference, so skip the check (the only purpose is the build order) -->
+    <ProjectReference Include="..\Debuggees\RuntimeAsyncApp\RuntimeAsyncApp.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

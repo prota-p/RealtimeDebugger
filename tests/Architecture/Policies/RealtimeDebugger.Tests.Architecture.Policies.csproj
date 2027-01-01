@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The conventions depend only on the detection mechanism (Governance). By not referencing a test framework,
+         the same policy can be used from verification projects of any TFM -->
+    <ProjectReference Include="..\Governance\RealtimeDebugger.Tests.Architecture.Governance.csproj" />
+  </ItemGroup>
+
+</Project>

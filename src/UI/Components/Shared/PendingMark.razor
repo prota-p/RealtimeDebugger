@@ -1,0 +1,10 @@
+@* Mark for a request waiting for its reply. Appears after 0.3 seconds so that requests that return at once do not flicker (only a CSS delay, with no timer).
+   This is the one form of waiting for a reply anywhere on the screen (in a button, on a row's mark, over a gutter character). *@
+
+<span class="pending-mark@(Overlay ? " pending-mark-overlay" : "")" data-pending-mark aria-hidden="true"></span>
+
+@code {
+    /// <summary>Overlays it on the character (takes no width. For things with a fixed place, like a gutter character). The parent has the positioning reference (position).</summary>
+    [Parameter]
+    public bool Overlay { get; set; }
+}

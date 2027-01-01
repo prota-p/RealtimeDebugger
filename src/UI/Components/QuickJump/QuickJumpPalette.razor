@@ -1,0 +1,116 @@
+@* The quick jump dialog: one input and a list of results. Draws from parameters only; the parent owns what the candidates are and what a commit does.
+   Opens with keyboard focus on the input. ↑ ↓ move the choice (scrolled into view if not visible), Enter or a click on a row commits, Esc and the backdrop close. *@
+
+<div class="quick-jump-frame">
+<ModalFrame Label="@Title" OnDismiss="OnDismiss" FocusCard="false" data-quick-jump="open">
+    <div class="quick-jump">
+        <TextInput @ref="_input"
+                   Value="@Query"
+                   ValueChanged="OnQueryChanged"
+                   OnKeyDown="OnKeyDown"
+                   placeholder="@Placeholder"
+                   aria-label="@Title"
+                   data-quick-jump-input="true" />
+        <div class="quick-jump-results" data-quick-jump-count="@Count">
+            @if (Count == 0)
+            {
+                <EmptyState Message="@EmptyText" />
+            }
+            else
+            {
+                <VirtualizedList @ref="_list" TItem="QuickJumpRow" Count="Count" ItemAt="ItemAt" ItemSize="RowHeight.Px">
+                    <ItemContent Context="row">
+                        <div class="quick-jump-row"
+                             data-quick-jump-index="@row.Index"
+                             data-quick-jump-kind="@DataValue.Of(row.Candidate.Kind)"
+                             data-active="@(row.IsActive ? "true" : "false")"
+                             title="@row.Candidate.FullName"
+                             @onclick="() => OnConfirm.InvokeAsync(row.Index)">
+                            <HeatBar Heat="row.Heat" Title="@HeatTitle" />
+                            <Icon Name="@(row.Candidate.Kind == QuickJumpKind.File ? IconName.File : IconName.Method)" />
+                            <span class="quick-jump-label">
+                                @foreach (var segment in row.Segments)
+                                {
+                                    <span class="@(segment.IsMatch ? "quick-jump-match" : null)" data-match="@(segment.IsMatch ? "true" : null)">@segment.Text</span>
+                                }
+                            </span>
+                            <span class="quick-jump-detail">@row.Candidate.Detail</span>
+                        </div>
+                    </ItemContent>
+                </VirtualizedList>
+            }
+        </div>
+    </div>
+</ModalFrame>
+</div>
+
+@code {
+    private TextInput? _input;
+    private VirtualizedList<QuickJumpRow>? _list;
+    private int? _scrolledIndex;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Placeholder { get; set; } = string.Empty;
+
+    /// <summary>Text for when there are 0 matches.</summary>
+    [Parameter, EditorRequired]
+    public string EmptyText { get; set; } = string.Empty;
+
+    /// <summary>Hover text of the heat bar of a row.</summary>
+    [Parameter]
+    public string? HeatTitle { get; set; }
+
+    [Parameter]
+    public string? Query { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnQueryChanged { get; set; }
+
+    /// <summary>Number of results. Rows are created with <see cref="ItemAt"/> only for the visible range.</summary>
+    [Parameter, EditorRequired]
+    public int Count { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<int, QuickJumpRow> ItemAt { get; set; } = default!;
+
+    /// <summary>The chosen row (the row Enter commits).</summary>
+    [Parameter]
+    public int ActiveIndex { get; set; }
+
+    /// <summary>Moves the choice with ↑ ↓ (the argument is the direction, -1 or 1).</summary>
+    [Parameter]
+    public EventCallback<int> OnMoveActive { get; set; }
+
+    /// <summary>Commit (the argument is the row position).</summary>
+    [Parameter]
+    public EventCallback<int> OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _input is not null)
+        {
+            await _input.FocusAsync();
+        }
+
+        // When the choice moves, scroll it into view if not visible (also when input changed the list and it returned to the top).
+        if (_list is not null && Count > 0 && _scrolledIndex != ActiveIndex)
+        {
+            _scrolledIndex = ActiveIndex;
+            await _list.ScrollIntoViewAsync(ActiveIndex);
+        }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key switch
+    {
+        "ArrowDown" => OnMoveActive.InvokeAsync(1),
+        "ArrowUp" => OnMoveActive.InvokeAsync(-1),
+        "Enter" when Count > 0 => OnConfirm.InvokeAsync(ActiveIndex),
+        _ => Task.CompletedTask,
+    };
+}

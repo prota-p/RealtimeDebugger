@@ -1,0 +1,27 @@
+<Project>
+
+  <!--
+    Only for self-observation (RtdSelfObserve=true. src/Directory.Build.props). Nothing happens unless specified.
+    Instrumentation is done by the targets of the stable set (the same version as the rewriter, because the targets assemble the rewriter's arguments).
+  -->
+  <Import Project="$(RtdSelfObserveStableDir)build\RealtimeDebugger.Instrumentation.targets"
+          Condition="'$(RtdSelfObserveInstrumented)' == 'true' and Exists('$(RtdSelfObserveStableDir)build\RealtimeDebugger.Instrumentation.targets')" />
+
+  <Target Name="RtdSelfObserveRequireStable" BeforeTargets="CoreCompile" Condition="'$(RtdSelfObserve)' == 'true'">
+    <Error Condition="!Exists('$(RtdSelfObserveStableDir)build\RealtimeDebugger.Instrumentation.targets')"
+           Text="The stable set was not found: $(RtdSelfObserveStableDir). Create it with: dotnet dev.cs self-observe build" />
+  </Target>
+
+  <!--
+    The runtime is loaded into the host's process. The insertion is an assembly reference in IL, so C# compilation does not need it, but
+    an assembly not listed in deps.json is not loaded, so only the host has it as a reference (its dependencies are also copied from the folder of the set).
+    No reference is added to the instrumented projects (the runtime's dependencies target netstandard2.0 and conflict in version resolution with the net10.0 references).
+  -->
+  <ItemGroup Condition="'$(RtdSelfObserve)' == 'true' and '$(MSBuildProjectName)' == 'RealtimeDebugger.Hosts.App'">
+    <Reference Include="RealtimeDebugger.Instrumentation.Stable">
+      <HintPath>$(RtdbRuntimeAssembly)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

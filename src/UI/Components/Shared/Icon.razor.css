@@ -1,0 +1,9 @@
+/* Icons are single-color and drawn with fill, so fill is set to currentColor to follow the theme tokens. */
+
+.icon {
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+    stroke: none;
+    vertical-align: -0.125em;
+}

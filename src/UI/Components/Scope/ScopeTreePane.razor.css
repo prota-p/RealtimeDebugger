@@ -1,0 +1,22 @@
+/* Container of the Explorer. The run heading and list at the top, and the rest goes to the virtualized list of the tree. ScopeRowView owns the appearance of rows, and VirtualizedList owns scrolling. */
+
+.scope-tree {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    user-select: none;
+}
+
+/* Leaves room for the tree even when there are many other runs. */
+.explorer-runs {
+    flex: 0 0 auto;
+    max-height: 50%;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--border);
+}
+
+.scope-tree-rows {
+    flex: 1 1 auto;
+    min-height: 0;
+}

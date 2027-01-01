@@ -1,0 +1,77 @@
+@* The run follow policy (ui/overview.md「システム起因の関心遷移」). An "invisible pane" without rendering; the window root draws one per window.
+   Being a pane, it can inject the store and the Focus; being a component, it has the way back to the renderer (InvokeAsync) from the start.
+   The identification rule itself is in RunFollowPolicy (pure functions); this holds only "when to evaluate and who rewrites the Focus". *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject ILogger<RunFollowPolicyPane> Log
+
+@code {
+    private RenderScheduler _evaluate = default!;
+
+    protected override void OnInitialized()
+    {
+        // Notifications come from the observation thread. Judging reads the Focus (owned by the renderer), so evaluate after returning to the renderer with the same coalescing as panes.
+        // FocusPolicyGuard catches failures and turns them into the status bar lamp (an invisible pane has no notice bar to catch them).
+        _evaluate = new RenderScheduler(InvokeAsync, () => FocusPolicyGuard.Run(Focus, FocusPolicyKind.RunFollow, Log, Apply), Log);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+
+        // If there is a run at the time of opening, choose without waiting for a notification (if there are only ended runs, no more notifications come).
+        _evaluate.Request();
+    }
+
+    public void Dispose()
+    {
+        _evaluate.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    // Evaluate also on returning from pinned to latest (released because the run ended while pinned). An ended run raises no more notifications, so store notifications alone give no chance to evaluate.
+    private void OnFocusChanged() => _evaluate.Request();
+
+    // Evaluate on any notification (switches whichever of end and registration arrives first).
+    private void OnStoreChanged(ObservationChange _) => _evaluate.Request();
+
+    /// <summary>
+    /// If the Focus has no run, chooses by <see cref="RunFollowPolicy.Default"/> regardless of where it reads and its position in time.
+    /// If the focused run ends while viewing latest in LIVE and exactly one new run has a matching follow key, switches to it. Does not move with zero or multiple candidates
+    /// (never guesses. The mark in the Explorer heading tells it). Switching does not identify the runs but changes the whole displayed world, and changes only the run (the Focus Place Policy resolves the place in the successor).
+    /// </summary>
+    private void Apply()
+    {
+        if (Focus.RunId is null)
+        {
+            if (RunFollowPolicy.Default(FocusRuns.Of(Store, Focus).Runs, Store.Runs) is { } chosen)
+            {
+                Log.LogInformation("Choosing run: {RunId}", chosen.RunId);
+                Focus.SwitchRun(chosen.RunId);
+            }
+
+            return;
+        }
+
+        // Never move while pinned (if the run ends while pinned, the Seek Policy returns to latest first).
+        if (Focus.Mode != FocusMode.Live || Focus.IsPinned || Focus.RunId is not { } runId)
+        {
+            return;
+        }
+
+        var current = Store.FindRun(runId);
+        if (current is null || current.IsRunning)
+        {
+            return;
+        }
+
+        // Switch as soon as the successor is registered (without waiting for projects to arrive. Until then, the panes say "waiting").
+        if (RunFollowPolicy.FindSuccessor(Store.Runs, current) is not { } successor)
+        {
+            return;
+        }
+
+        // The place is not rewritten (the Focus Place Policy resolves it in the successor run).
+        Log.LogInformation("Following run: {From} -> {To}", current.RunId, successor.RunId);
+        Focus.SwitchRun(successor.RunId);
+    }
+}

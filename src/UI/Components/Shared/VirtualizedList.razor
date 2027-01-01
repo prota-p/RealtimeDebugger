@@ -1,0 +1,271 @@
+@* A list that draws only the visible range of equal-height rows. Rows are created with ItemAt when requested (lazy projection).
+   C# holds the range to draw and decides it in the render itself; JS only notifies scroll / resize and writes the scroll position.
+   Without a rendering surface to measure (bUnit), every row is in the range. *@
+@using System.Globalization
+@typeparam TItem
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="virtualized-list" @ref="_container" data-virtualized-count="@Count" @onwheel="HandleWheelAsync" @onkeydown="HandleKeyDownAsync">
+    <div class="virtualized-list-spacer" aria-hidden="true" style="height:@Px(_range.First)"></div>
+    @for (var index = _range.First; index < Math.Min(_range.End, Count); index++)
+    {
+        @ItemContent(ItemAt(index))
+    }
+    <div class="virtualized-list-spacer" aria-hidden="true" style="height:@Px(Math.Max(0, Count - _range.End))"></div>
+</div>
+
+@code {
+    private const string ModulePath = "./_content/RealtimeDebugger.UI/Components/Shared/VirtualizedList.razor.js";
+
+    /// <summary>Extra rows drawn before and after the visible range.</summary>
+    private const int Overscan = 10;
+
+    [Parameter, EditorRequired]
+    public int Count { get; set; }
+
+    /// <summary>Creates the row at index (0-based). Called only for rows in the range to draw.</summary>
+    [Parameter, EditorRequired]
+    public Func<int, TItem> ItemAt { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment<TItem> ItemContent { get; set; } = default!;
+
+    /// <summary>Height of one row (px). Aligned to the row height in CSS by hand.</summary>
+    [Parameter]
+    public float ItemSize { get; set; } = RowHeight.Px;
+
+    /// <summary>
+    /// Whether to keep the end in view (the parent owns this state). The rows up to the end are drawn already in the render in which the count grows.
+    /// Does not move if a person moved the list first (a scroll arriving late never takes away the position a person moved to).
+    /// </summary>
+    [Parameter]
+    public bool FollowEnd { get; set; }
+
+    /// <summary>
+    /// When a person scrolled. The argument is whether it is at the end (an upward wheel or key raises it with false, without waiting for scroll).
+    /// Not raised for scrolls this part made itself.
+    /// </summary>
+    [Parameter]
+    public EventCallback<bool> OnUserScroll { get; set; }
+
+    // IJSRuntime is the only dependency a part may inject (coding-standards「UI 層 > コンポーネントの責務境界」).
+    // It is a port to the browser as a rendering surface, and brings along neither app state nor the observation stack. bUnit provides its own.
+    private ElementReference _container;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<VirtualizedList<TItem>>? _self;
+    private bool _disposed;
+
+    // The last known scroll position: what this part wrote, or where a person moved to. A notification at this position is not a person's scroll,
+    // and scrolling to the end moves only while the list is still here. null = nothing known yet.
+    private double? _top;
+
+    // Where a move this part is about to write will land. The rows there are drawn before the write, so they are in place when it arrives.
+    private double? _targetTop;
+
+    // null until JS measures it (no rows are drawn until then).
+    private double? _height;
+
+    // There is no rendering surface to measure (bUnit): every row is drawn.
+    private bool _unmeasurable;
+
+    private ListRange _range;
+
+    protected override void OnParametersSet() => _range = ComputeRange();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            var measure = await InvokeAsync<ListMeasure?>("observe", _self);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (measure is null)
+            {
+                _unmeasurable = true;
+            }
+            else
+            {
+                (_top, _height) = (measure.Top, measure.Height);
+            }
+
+            Refresh();
+        }
+
+        // Sent on every render: right after the count grows, the DOM is not at the end.
+        if (FollowEnd)
+        {
+            await MoveAsync("scrollToEnd", target: null, _top);
+        }
+    }
+
+    /// <summary>
+    /// The row now visible at the top (counted from the last known scroll position). null if no position is known yet.
+    /// Used in lists whose middle rows are added / removed, to keep the same row at the same position across a re-render.
+    /// </summary>
+    public int? TopRow => _top is { } top ? (int)(top / ItemSize) : null;
+
+    /// <summary>If the row at index is not visible, scrolls so that it comes to the center. Does not move if it is visible.</summary>
+    public ValueTask ScrollIntoViewAsync(int index)
+    {
+        double? target = null;
+        if (_top is { } top && _height is { } height)
+        {
+            var rowTop = index * (double)ItemSize;
+            if (rowTop < top || rowTop + ItemSize > top + height)
+            {
+                target = rowTop - (height / 2);
+            }
+        }
+
+        return MoveAsync("scrollIntoView", target, index, ItemSize);
+    }
+
+    /// <summary>Shifts the scroll position by rows rows (negative = up). Used to keep the viewed rows in place when the first rows disappear and the content moves up.</summary>
+    public ValueTask ShiftRowsAsync(int rows) => MoveAsync("shiftBy", _top + (rows * (double)ItemSize), rows * ItemSize);
+
+    /// <summary>Notification of scroll / resize from JS (once per frame).</summary>
+    [JSInvokable]
+    public async Task OnViewportChangedAsync(double top, double height, bool isAtEnd)
+    {
+        // 1px of tolerance, same as the end check (browsers round fractional positions).
+        var isUserScroll = _top is not { } known || Math.Abs(top - known) > 1;
+        (_top, _height) = (top, height);
+
+        // Notified first: the parent turns following off before this part draws again.
+        if (isUserScroll)
+        {
+            await OnUserScroll.InvokeAsync(isAtEnd);
+        }
+
+        Refresh();
+    }
+
+    // When it did not move (null), no scroll comes, so the position is not updated.
+    private async ValueTask MoveAsync(string function, double? target, params object?[] args)
+    {
+        _targetTop = target;
+        Refresh();
+        var moved = await InvokeAsync<double?>(function, args);
+        _targetTop = null;
+        if (moved is { } top)
+        {
+            _top = top;
+        }
+
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        var next = ComputeRange();
+        if (next != _range && !_disposed)
+        {
+            _range = next;
+            StateHasChanged();
+        }
+    }
+
+    private ListRange ComputeRange()
+    {
+        if (_unmeasurable)
+        {
+            return new ListRange(0, Count);
+        }
+
+        if (Count <= 0 || _height is not { } height)
+        {
+            return default;
+        }
+
+        var visible = (int)Math.Ceiling(height / ItemSize);
+        var lastTop = Math.Max(0, Count - visible);
+        var topRow = Math.Clamp((int)((_targetTop ?? _top ?? 0) / ItemSize), 0, lastTop);
+
+        if (FollowEnd)
+        {
+            // Both the rows now in view and the rows at the end: the frame before the scroll position is written shows the former, the frame after it the latter.
+            // If the end is too far from the view to draw both, only the end is drawn.
+            var first = Math.Max(0, (lastTop - topRow <= visible ? topRow : lastTop) - Overscan);
+
+            // Once the position is written, the rows that were in view are above it. They are left until the count grows next, so that the write does not draw again.
+            return _range.End == Count && _range.First <= first && first - _range.First <= visible ? _range : new ListRange(first, Count);
+        }
+
+        // The range is kept while the view stays well inside it, so that a scroll within the overscan does not draw again on every row.
+        const int Spare = Overscan / 2;
+        var viewEnd = Math.Min(Count, topRow + visible);
+        var keptEnd = Math.Min(_range.End, Count);
+        var hasSpareBefore = _range.First == 0 || topRow - _range.First >= Spare;
+        var hasSpareAfter = keptEnd == Count || keptEnd - viewEnd >= Spare;
+        if (_range.First <= topRow && viewEnd <= keptEnd && hasSpareBefore && hasSpareAfter)
+        {
+            return new ListRange(_range.First, keptEnd);
+        }
+
+        return new ListRange(Math.Max(0, topRow - Overscan), Math.Min(Count, viewEnd + Overscan));
+    }
+
+    private string Px(int rows) => (rows * (double)ItemSize).ToString(CultureInfo.InvariantCulture) + "px";
+
+    // Upward wheel and keys notify without waiting for scroll (one scroll up stops following, even if a scroll to the end arrives right after).
+    private Task HandleWheelAsync(WheelEventArgs e) => e.DeltaY < 0 && OnUserScroll.HasDelegate ? OnUserScroll.InvokeAsync(false) : Task.CompletedTask;
+
+    private Task HandleKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key is "ArrowUp" or "PageUp" or "Home" && OnUserScroll.HasDelegate ? OnUserScroll.InvokeAsync(false) : Task.CompletedTask;
+
+    // As in TimelineViewport: a call may meet a rendering surface that is gone or a part disposed during the await. Both are no result (default).
+    private async ValueTask<T?> InvokeAsync<T>(string function, params object?[] args)
+    {
+        try
+        {
+            return await ModuleAsync() is { } module ? await module.InvokeAsync<T?>(function, [_container, .. args]) : default;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>Measured by JS when the watch starts (px).</summary>
+    internal sealed record ListMeasure(double Top, double Height);
+
+    /// <summary>The rows to draw (<see cref="End"/> is exclusive).</summary>
+    private readonly record struct ListRange(int First, int End);
+
+    /// <summary>Loads the JS module lazily. null after disposal (it may be disposed during the await of import, so it is also checked after import).</summary>
+    private async ValueTask<IJSObjectReference?> ModuleAsync()
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+        return _disposed ? null : _module;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var module = _module;
+        _disposed = true;
+        if (module is not null)
+        {
+            try
+            {
+                // Remove the watch before discarding the module (if it were not removed, it would call the disposed reference).
+                await module.InvokeVoidAsync("unobserve", _container);
+                await module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
+    }
+}

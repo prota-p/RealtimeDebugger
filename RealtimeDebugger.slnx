@@ -1,0 +1,69 @@
+﻿<Solution>
+  <Folder Name="/dev/samples/">
+    <File Path="dev/samples/Directory.Build.targets" />
+    <Project Path="dev/samples/BlazorServerSample/BlazorServerSample.csproj" />
+    <Project Path="dev/samples/BlazorWasmSample/BlazorWasmSample.csproj" />
+    <Project Path="dev/samples/ConsoleSample/ConsoleSample.csproj" />
+    <Project Path="dev/samples/LoadSample/LoadSample.csproj" />
+    <Project Path="dev/samples/SampleLibrary/SampleLibrary.csproj" />
+  </Folder>
+  <Folder Name="/dev/tools/">
+    <Project Path="dev/tools/DevCli/DevCli.csproj" />
+    <Project Path="dev/tools/RefactorCli/RefactorCli.csproj" />
+    <Project Path="dev/tools/TestInventory/TestInventory.csproj" />
+    <Project Path="dev/tools/UiProbe/UiProbe.csproj" />
+    <Project Path="dev/tools/UnityHarness/UnityHarness.csproj" />
+    <Project Path="dev/tools/VsProbe/VsProbe.csproj" />
+  </Folder>
+  <Folder Name="/dev/unity/">
+    <File Path="dev/unity/README.md" />
+    <Project Path="dev/unity/RtdUnityPlugins/RtdUnityPlugins.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Observation/RealtimeDebugger.Observation.csproj" />
+    <Project Path="src/Protocol/RealtimeDebugger.Protocol.csproj" />
+    <Project Path="src/Instrumentation/RealtimeDebugger.Instrumentation.csproj" />
+    <Project Path="src/Transformation/RealtimeDebugger.Transformation.csproj" />
+    <Project Path="src/UI/RealtimeDebugger.UI.csproj" />
+    <Project Path="src/WindowsScreenCapture/RealtimeDebugger.WindowsScreenCapture.csproj" />
+  </Folder>
+  <Folder Name="/src/Hosts/">
+    <Project Path="src/Hosts/App/RealtimeDebugger.Hosts.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Benchmarks/RealtimeDebugger.Tests.Benchmarks.csproj" />
+    <Project Path="tests/Browser/RealtimeDebugger.Tests.Browser.csproj" />
+    <Project Path="tests/Fixtures/RealtimeDebugger.Tests.Fixtures.csproj" />
+    <Project Path="tests/Harness/RealtimeDebugger.Tests.Harness.csproj" />
+    <Project Path="tests/Integration/RealtimeDebugger.Tests.Integration.csproj" />
+    <Project Path="tests/RealEnvironment/RealtimeDebugger.Tests.RealEnvironment.csproj" />
+    <Project Path="tests/Unit/RealtimeDebugger.Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/">
+    <Project Path="tests/Architecture/Analyzers/RealtimeDebugger.Tests.Architecture.Analyzers.csproj" />
+    <Project Path="tests/Architecture/Governance/RealtimeDebugger.Tests.Architecture.Governance.csproj" />
+    <Project Path="tests/Architecture/Policies/RealtimeDebugger.Tests.Architecture.Policies.csproj" />
+    <Project Path="tests/Architecture/RealtimeDebugger.Tests.Architecture.csproj" />
+  </Folder>
+  <Folder Name="/tests/Platforms/">
+    <Project Path="tests/Platforms/Windows/RealtimeDebugger.Tests.Platforms.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/Debuggees/">
+    <File Path="tests/Debuggees/Directory.Build.targets" />
+    <Project Path="tests/Debuggees/FibBench/FibBench.csproj" />
+    <Project Path="tests/Debuggees/HeldWindowApp/HeldWindowApp.csproj" />
+    <Project Path="tests/Debuggees/MemberAccessBench/MemberAccessBench.csproj" />
+    <Project Path="tests/Debuggees/MessagePumpApp/MessagePumpApp.csproj" />
+    <Project Path="tests/Debuggees/NetFrameworkApp/NetFrameworkApp.csproj" />
+    <Project Path="tests/Debuggees/RuntimeAsyncApp/RuntimeAsyncApp.csproj" />
+    <Project Path="tests/Debuggees/StateMachineAsyncLibrary/StateMachineAsyncLibrary.csproj" />
+    <Project Path="tests/Debuggees/WorkloadApp/WorkloadApp.csproj" />
+    <Project Path="tests/Debuggees/WorkloadLibrary/WorkloadLibrary.csproj" />
+  </Folder>
+  <Folder Name="/ソリューション項目/">
+    <File Path=".editorconfig" />
+    <File Path="Debuggees.targets" />
+    <File Path="README.md" />
+    <File Path="RealtimeDebugger.slnLaunch.user" />
+  </Folder>
+</Solution>

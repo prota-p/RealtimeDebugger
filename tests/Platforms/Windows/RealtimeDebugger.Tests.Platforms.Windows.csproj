@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Holds the tests of the OS-dependent module (src/WindowsScreenCapture) whatever their layer. Inside, they are split by layer folder (Unit / Architecture / RealEnvironment).
+       A TFM with a Windows platform version can be referenced only from projects of the same or a higher version, so only here the TFM differs -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The real-machine tests make the window to capture in their own process -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Architecture\Governance\RealtimeDebugger.Tests.Architecture.Governance.csproj" />
+    <ProjectReference Include="..\..\Architecture\Policies\RealtimeDebugger.Tests.Architecture.Policies.csproj" />
+    <ProjectReference Include="..\..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\..\src\WindowsScreenCapture\RealtimeDebugger.WindowsScreenCapture.csproj" />
+    <!-- The wait limits and polling of the real environment tests (RealEnvironment/) -->
+    <ProjectReference Include="..\..\Harness\RealtimeDebugger.Tests.Harness.csproj" />
+    <!-- The debuggee that the manual check harness starts. The only purpose is that it is built before the tests -->
+    <ProjectReference Include="..\..\Debuggees\HeldWindowApp\HeldWindowApp.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

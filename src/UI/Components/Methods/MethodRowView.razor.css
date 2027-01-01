@@ -1,0 +1,24 @@
+.method-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding-left: var(--space-3);
+    border-bottom: 1px solid var(--border-row);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.method-row:hover {
+    background-color: var(--bg-hover);
+}
+
+.method-row[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+.method-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg);
+}

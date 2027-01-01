@@ -1,0 +1,96 @@
+@* One item of the always-on group (the `Screenshot` of each project. Captured whichever set is current). Draws from parameters only, and knows neither the store nor the Focus.
+   Two tiers like a row: tier 1 = camera mark, target, title of the resolved window; tier 2 = the text saying so when it is not in the focused run (looking at Screen does not tell why nothing is captured, so text says it in addition to the mark).
+   A click opens the dialog for choosing the target with the current target (kept as a part that works when clicked. Same as `Target…` in the menu). Right-click and `⋯` open the operation menu of the `Screenshot`. *@
+@using RealtimeDebugger.Observation.Domain.Models.Screenshots
+@using RealtimeDebugger.Observation.Public.ObservationConfiguration
+@using RealtimeDebugger.Observation.Public.Screenshots
+
+<div class="always-item"
+     data-config-row
+     data-config-kind="screenshot"
+     data-op-target="screenshot"
+     data-screenshot-project="@Item.ProjectStableKey"
+     data-project-key="@Item.ProjectStableKey"
+     data-screenshot-target="@ScreenshotTargetNames.Of(Item.Target)"
+     data-binding="@BindingValue"
+     data-judgement="@JudgementValue"
+     data-pending="@(IsPending ? "true" : null)"
+     @onclick="OnItemClick"
+     @oncontextmenu="args => OnMenu.InvokeAsync(new ScreenshotMenu(Item, args.ClientX, args.ClientY))">
+    <span class="always-cell"></span>
+    <span class="always-cell always-main" title="@Title">
+        <span class="always-line">
+            @* State is an overlay on the camera mark (same as the slots of observation set rows: problem = `!`, waiting = spinning mark, not in the focused run = dimmed). The judgement text is in the hover of the mark. *@
+            <StateOverlay Overlay="Overlay" Dim="Item.Unjudged == ObservationConfigurationUnjudged.NotInRun" title="@StatusTitle"><Icon Name="IconName.Camera" Label="@Text.ScreenshotItemLabel" /></StateOverlay>
+            <span class="always-project">@Item.ProjectStableKey</span>
+            <span class="always-target">@ObservationSetsProjection.TargetText(Item.Target, Item.Window, Item.LongEdge)</span>
+            <span class="always-target-title">@Item.TargetTitle</span>
+        </span>
+        <span class="always-line">
+            @if (Item.Unjudged == ObservationConfigurationUnjudged.NotInRun)
+            {
+                <span class="always-not-in-run" data-not-in-run>@Text.ScreenshotNotInRun</span>
+            }
+        </span>
+    </span>
+    @* `⋯` is normally hidden, and shown on hover and keyboard focus (same as observation set rows). *@
+    <span class="always-actions">
+        <IconButton data-config-action="more"
+                    title="@Text.OperationMoreTooltip"
+                    OnClick="args => OnMenu.InvokeAsync(new ScreenshotMenu(Item, args.ClientX, args.ClientY))"
+                    StopPropagation="true">
+            <Icon Name="IconName.Ellipsis" Label="@Text.OperationMoreTooltip" />
+        </IconButton>
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public AlwaysScreenshotItem Item { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ObservationSetsTexts Text { get; set; } = default!;
+
+    /// <summary>A request is in progress on this item (local state of the pane).</summary>
+    [Parameter]
+    public bool IsPending { get; set; }
+
+    /// <summary>Clicked: opens the dialog for choosing its target again.</summary>
+    [Parameter]
+    public EventCallback<AlwaysScreenshotItem> OnEdit { get; set; }
+
+    /// <summary>Right-click and `⋯` (the operation menu of the `Screenshot`, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<ScreenshotMenu> OnMenu { get; set; }
+
+    public readonly record struct ScreenshotMenu(AlwaysScreenshotItem Item, double ClientX, double ClientY);
+
+    private string? BindingValue => Item.Binding is { } binding ? DataValue.Of(binding) : Item.Unjudged is { } unjudged ? DataValue.Of(unjudged) : null;
+
+    // The judgement (or the reason if there is none). For reading only; the overlay on the camera mark handles the appearance.
+    private string? JudgementValue => Item.Binding switch
+    {
+        null => Item.Unjudged is { } unjudged ? DataValue.Of(unjudged) : null,
+        ObservationConfigurationEntryBindingStatus.Bound => "ok",
+        _ => "warning",
+    };
+
+    // Waiting for the reply to a request is told before a problem (because the reply changes the state).
+    private StateOverlayKind Overlay => IsPending || Item.Unjudged == ObservationConfigurationUnjudged.Pending
+        ? StateOverlayKind.Waiting
+        : Item.Binding is { } binding && binding != ObservationConfigurationEntryBindingStatus.Bound ? StateOverlayKind.Problem : StateOverlayKind.None;
+
+    private string? StatusTitle => JoinLines(
+        Item.Binding is { } binding ? Text.ScreenshotStatusLabel(binding) : Item.Unjudged is { } unjudged ? Text.UnjudgedLabel(unjudged) : null,
+        Item.BindingReason);
+
+    private string? Title => JoinLines(Item.Note, Text.ScreenshotEditTooltip);
+
+    private static string? JoinLines(params string?[] parts)
+    {
+        var text = string.Join("\n", parts.Where(part => !string.IsNullOrEmpty(part)));
+        return text.Length == 0 ? null : text;
+    }
+
+    private Task OnItemClick() => IsPending ? Task.CompletedTask : OnEdit.InvokeAsync(Item);
+}

@@ -1,0 +1,16 @@
+/* Container of the code. CodeLineView owns the appearance of lines, and VirtualizedList (the content of .code-lines) owns scrolling. */
+
+.code-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    font-family: var(--font-code);
+    font-size: var(--code-font-size);
+}
+
+.code-lines {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+

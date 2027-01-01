@@ -1,0 +1,103 @@
+@* The list of methods in the focused file (in Map order). Selection only changes the Focus (method), and Code follows it to show the line.
+   Right-click on a row is the operation menu of the method (shown by ObjectOperations). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IUiText UiText
+@inject ILogger<MethodListPane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+
+<div class="method-list" data-pane-content="Methods" data-file-index="@Focus.FileIndex">
+    @* Notice bar: failed requests made from the menu of a row. *@
+    @if (Problems.Of(RequestOrigin.Methods) is { } problem)
+    {
+        <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+    }
+    @if (_rows.Count == 0)
+    {
+        @* Separates waiting for the place (the run has no such project) / nothing selected / a file that really has no methods (never looks like an empty file). *@
+        <div data-place-waiting="@(_waiting is null ? null : "true")">
+            <EmptyState Message="@(_waiting is { } waiting ? UiText.PlaceWaiting(waiting.ProjectStableKey, waiting.FileRelativePath) : Focus.FileIndex is null ? UiText.NoFileSelected : UiText.NoMethodsInFile)" />
+        </div>
+    }
+    else
+    {
+        <div class="method-list-rows">
+            <VirtualizedList TItem="MethodRow" Count="_rows.Count" ItemAt="RowAt" ItemSize="RowHeight.Px">
+                <ItemContent Context="row">
+                    <MethodRowView Row="row" HeatTitle="@UiText.HeatTooltip" HeldTitle="UiText.HeldCountTooltip" OnSelect="Select" OnMenu="OpenMenu" />
+                </ItemContent>
+            </VirtualizedList>
+        </div>
+    }
+</div>
+
+@code {
+    private RenderScheduler _render = default!;
+    private IReadOnlyList<MethodRow> _rows = [];
+    private FocusPlaceWait? _waiting;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Problems.Changed += OnProblemsChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Problems.Changed -= OnProblemsChanged;
+    }
+
+    private void OnProblemsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Rebuild()
+    {
+        var run = Focus.RunId is { } runId ? FocusRuns.Of(Store, Focus).FindRun(runId) : null;
+        var project = run is not null && Focus.BuildId is { } buildId ? run.FindProject(buildId) : null;
+
+        _waiting = FocusPlacePolicy.WaitingOf(run, Focus.BuildId, Focus.ProjectStableKey, Focus.FileRelativePath);
+        if (run is null || project is null || Focus.FileIndex is not { } fileIndex)
+        {
+            _rows = [];
+            return;
+        }
+
+        // The tick is read only once, first. There are at most a few hundred methods per file, so the whole list may be built.
+        _rows = MethodListProjection.Build(project, run.TickSeq, fileIndex, Focus.MethodIndex);
+    }
+
+    private MethodRow RowAt(int index) => _rows[index];
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    private void Select(MethodRow row)
+    {
+        if (Focus is { RunId: { } runId, BuildId: { } buildId, FileIndex: { } fileIndex })
+        {
+            Focus.SelectMethod(runId, buildId, fileIndex, row.MethodIndex);
+        }
+    }
+
+    private void OpenMenu(MethodRowView.RowMenu menu)
+    {
+        if (Focus is { RunId: { } runId, BuildId: { } buildId, FileIndex: { } fileIndex })
+        {
+            Operations.OpenMenu(new MethodPlaceOperationTarget(runId, buildId, fileIndex, menu.Row.MethodIndex, menu.Row.FullName), RequestOrigin.Methods, menu.ClientX, menu.ClientY);
+        }
+    }
+}

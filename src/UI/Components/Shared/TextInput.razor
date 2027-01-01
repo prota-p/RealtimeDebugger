@@ -1,0 +1,72 @@
+@* One-line text input. The value is passed by Value + ValueChanged (oninput), and the same part is used for read-only inputs.
+   Inputs edited on the spot take OnCommit and OnCancel: Enter and leaving the input commit, Esc cancels (no commit button).
+   placeholder / title / disabled / readonly / size / data-* pass through. *@
+
+<input class="text-input"
+       @ref="_input"
+       value="@Value"
+       @attributes="AdditionalAttributes"
+       @oninput="OnInput"
+       @onkeydown="OnKeyDownAsync"
+       @onblur="OnBlurAsync"
+       @onclick:stopPropagation="StopPropagation" />
+
+@code {
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
+
+    /// <summary>Commit (Enter, or left the input). The caller checks whether the typed value is the same as now or cannot be committed, and then does nothing.</summary>
+    [Parameter]
+    public EventCallback OnCommit { get; set; }
+
+    /// <summary>Cancel (Esc). The caller discards the draft and returns to the current value.</summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    /// <summary>Does not propagate the click to the row, for use in a list where a row click has another meaning.</summary>
+    [Parameter]
+    public bool StopPropagation { get; set; }
+
+    /// <summary>Pass-through for appearance and auxiliary attributes (`placeholder` / `title` / `disabled` / `readonly` / `size` / `data-*`).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private ElementReference _input;
+
+    /// <summary>Puts keyboard focus on the input (for popovers and dialogs where typing can start on opening). Does nothing after the circuit is disconnected (only a matter of display).</summary>
+    public async Task FocusAsync()
+    {
+        try
+        {
+            await _input.FocusAsync();
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+        }
+    }
+
+    private Task OnInput(ChangeEventArgs args) => ValueChanged.InvokeAsync(args.Value?.ToString());
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "Enter" when OnCommit.HasDelegate:
+                await OnCommit.InvokeAsync();
+                break;
+            case "Escape" when OnCancel.HasDelegate:
+                await OnCancel.InvokeAsync();
+                break;
+        }
+
+        await OnKeyDown.InvokeAsync(args);
+    }
+
+    private Task OnBlurAsync() => OnCommit.HasDelegate ? OnCommit.InvokeAsync() : Task.CompletedTask;
+}

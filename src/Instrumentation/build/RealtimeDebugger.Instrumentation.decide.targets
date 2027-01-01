@@ -1,0 +1,147 @@
+<Project>
+
+  <!--
+    ============================================================================
+    Decides whether this project is instrumented (_RtdbActive), and moves the output folders in the same place, so that the two cannot disagree.
+
+    Instrumentation happens only when requested. There are two ways to request it, and neither changes the configuration:
+      - on the spot: RtdbInstrument=true (command line: -p:RtdbInstrument=true). It always instruments, and false never does
+      - the marker .rtd/instrument.props, which the debugger writes: the ordinary Debug builds of everything below that folder.
+        The marker is easily forgotten, so it does not reach what may leave the machine (Release, publish, pack, CI), nor test projects
+
+    The output carries the platform only when it is not Any CPU, because a solution build passes one (Any CPU) to every project:
+      bin\Rtd\[platform\]<configuration>\ and obj\Rtd\[platform\]<configuration>\
+    (the SDK appends the TargetFramework and the RuntimeIdentifier afterwards). The usual bin and obj never receive an instrumented DLL.
+
+    The props of the package arrange for this file to be read after the project body.
+    ============================================================================
+  -->
+
+  <Import Project="$(_RtdbPreviousHook)" Condition="'$(_RtdbPreviousHook)' != ''" />
+
+  <!--
+    ■ The marker: the nearest one above the project
+
+    It is imported, not read as text, because VS notices a change of an imported file and not of one that is only read. But importing runs whatever is
+    in the file, and the file may come from any folder above the project. So it is imported only when the whole of it is the form below, in which nothing can run:
+    three plain values and comments. What is not accepted is reported by guard.targets (RTDB004).
+      - no $ @ % in the values, and no & either: a character reference (&#36;) becomes a $ when the file is read as XML
+      - no attributes (conditions), and no XML declaration: it could name an encoding other than the one this check read the text in
+      - no "greater than" sign and no double hyphen inside comments: the end of a comment is then the same for this check and for XML
+  -->
+  <PropertyGroup>
+    <_RtdbMarkerRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.rtd/instrument.props'))</_RtdbMarkerRoot>
+    <_RtdbMarkerFile Condition="'$(_RtdbMarkerRoot)' != ''">$([MSBuild]::NormalizePath('$(_RtdbMarkerRoot)', '.rtd', 'instrument.props'))</_RtdbMarkerFile>
+    <_RtdbMarkerGap>(?:[ \t\r\n]|&lt;!--(?:(?!--)[^&gt;])*--&gt;)</_RtdbMarkerGap>
+    <_RtdbMarkerValue>&lt;(RtdbAuto|RtdbOnly|RtdbExcept)&gt;[^&lt;$@%&amp;]*&lt;/\1&gt;</_RtdbMarkerValue>
+    <!-- The values come from the accepted file only, not from the project body or the environment -->
+    <RtdbAuto></RtdbAuto>
+    <RtdbOnly></RtdbOnly>
+    <RtdbExcept></RtdbExcept>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_RtdbMarkerFile)' != ''">
+    <_RtdbMarkerText>$([System.IO.File]::ReadAllText('$(_RtdbMarkerFile)'))</_RtdbMarkerText>
+    <_RtdbMarkerAccepted>$([System.Text.RegularExpressions.Regex]::IsMatch($(_RtdbMarkerText), '\A$(_RtdbMarkerGap)*&lt;Project&gt;$(_RtdbMarkerGap)*&lt;PropertyGroup&gt;(?:$(_RtdbMarkerGap)|$(_RtdbMarkerValue))*&lt;/PropertyGroup&gt;$(_RtdbMarkerGap)*&lt;/Project&gt;$(_RtdbMarkerGap)*\z'))</_RtdbMarkerAccepted>
+  </PropertyGroup>
+  <Import Project="$(_RtdbMarkerFile)" Condition="'$(_RtdbMarkerAccepted)' == 'True'" />
+
+  <PropertyGroup>
+    <_RtdbActive>false</_RtdbActive>
+    <!-- WPF compiles XAML that uses types of the same project through a temporary project (<name>_xxxx_wpftmp), which writes into the obj
+         of the real one. Touching it would make the real project compile again in every build -->
+    <_RtdbIsWpfTemporary Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">true</_RtdbIsWpfTemporary>
+    <_RtdbMarkerOn Condition="'$(_RtdbMarkerAccepted)' == 'True' and '$(RtdbAuto.Trim())' == 'true'">true</_RtdbMarkerOn>
+    <!-- TestProject is what xunit.v3 sets in its props. Its IsTestingPlatformApplication may come only after this file -->
+    <_RtdbIsTest Condition="'$(IsTestProject)' == 'true' or '$(IsTestingPlatformApplication)' == 'true' or '$(TestProject)' == 'true'">true</_RtdbIsTest>
+    <!-- Lists of project names separated by ';'. Line breaks are allowed, and upper and lower case are the same -->
+    <_RtdbName>;$(MSBuildProjectName.ToLowerInvariant());</_RtdbName>
+    <_RtdbOnly>;$([System.Text.RegularExpressions.Regex]::Replace('$(RtdbOnly)', '\s', '').ToLowerInvariant());</_RtdbOnly>
+    <_RtdbExcept>;$([System.Text.RegularExpressions.Regex]::Replace('$(RtdbExcept)', '\s', '').ToLowerInvariant());</_RtdbExcept>
+    <!-- Is the output folder fixed from outside (-o)? An assignment here has no effect on a property given on the command line -->
+    <_RtdbOutputPathInBody>$(OutputPath)</_RtdbOutputPathInBody>
+    <OutputPath>_rtdb_probe_</OutputPath>
+    <_RtdbOutputFixed Condition="'$(OutputPath)' != '_rtdb_probe_' or '$(OutDir)' != ''">true</_RtdbOutputFixed>
+    <OutputPath>$(_RtdbOutputPathInBody)</OutputPath>
+  </PropertyGroup>
+
+  <!-- _RtdbReason is why the project is instrumented, or, with the marker on, why it is not (guard.targets says it) -->
+  <Choose>
+    <When Condition="'$(_RtdbIsWpfTemporary)' == 'true'" />
+    <When Condition="'$(RtdbInstrument)' == 'true'">
+      <PropertyGroup>
+        <_RtdbActive>true</_RtdbActive>
+        <!-- Only this one lets instrumented assemblies leave through publish and pack -->
+        <_RtdbExplicit>true</_RtdbExplicit>
+        <_RtdbReason>RtdbInstrument=true</_RtdbReason>
+      </PropertyGroup>
+    </When>
+    <When Condition="'$(RtdbInstrument)' != ''">
+      <PropertyGroup><_RtdbReason>RtdbInstrument=$(RtdbInstrument)</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_RtdbMarkerOn)' != 'true'" />
+    <When Condition="'$(Configuration)' != 'Debug'">
+      <PropertyGroup><_RtdbReason>the configuration is $(Configuration), not Debug</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_IsPublishing)' == 'true' or '$(PublishProfileImported)' == 'true' or '$(DeployOnBuild)' == 'true'">
+      <PropertyGroup><_RtdbReason>this build publishes</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_IsPacking)' == 'true' or '$(GeneratePackageOnBuild)' == 'true'">
+      <PropertyGroup><_RtdbReason>this build makes a package</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="('$(CI)' != '' and '$(CI)' != 'false') or '$(GITHUB_ACTIONS)' != '' or '$(TF_BUILD)' != '' or '$(ContinuousIntegrationBuild)' == 'true'">
+      <PropertyGroup><_RtdbReason>this is a CI build</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_RtdbOutputFixed)' == 'true'">
+      <PropertyGroup><_RtdbReason>the output folder is fixed (-o, or OutDir)</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="$(_RtdbExcept.Contains('$(_RtdbName)'))">
+      <PropertyGroup><_RtdbReason>it is listed in RtdbExcept</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_RtdbOnly)' != ';;' and !$(_RtdbOnly.Contains('$(_RtdbName)'))">
+      <PropertyGroup><_RtdbReason>it is not listed in RtdbOnly</_RtdbReason></PropertyGroup>
+    </When>
+    <When Condition="'$(_RtdbOnly)' == ';;' and '$(_RtdbIsTest)' == 'true'">
+      <PropertyGroup><_RtdbReason>it is a test project (list it in RtdbOnly to instrument it)</_RtdbReason></PropertyGroup>
+    </When>
+    <Otherwise>
+      <PropertyGroup>
+        <_RtdbActive>true</_RtdbActive>
+        <_RtdbReason>$(_RtdbMarkerFile)</_RtdbReason>
+      </PropertyGroup>
+    </Otherwise>
+  </Choose>
+
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true'">
+    <_RtdbPlatformFolder Condition="'$(Platform)' != '' and '$(Platform)' != 'AnyCPU'">$(Platform)\</_RtdbPlatformFolder>
+  </PropertyGroup>
+
+  <!-- bin. A folder written in the project body gets a subfolder -->
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true' and '$(_RtdbOutputPathInBody)' != ''">
+    <OutputPath>$([MSBuild]::EnsureTrailingSlash('$(_RtdbOutputPathInBody)'))Rtd\</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true' and '$(_RtdbOutputPathInBody)' == '' and '$(UseArtifactsOutput)' != 'true'">
+    <OutputPath>$([MSBuild]::EnsureTrailingSlash($([MSBuild]::ValueOrDefault('$(BaseOutputPath)', 'bin\'))))Rtd\$(_RtdbPlatformFolder)$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <!-- Artifacts layout: artifacts\bin\Rtd\<project>\<pivots>\. The SDK completes the path from these names -->
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true' and '$(_RtdbOutputPathInBody)' == '' and '$(UseArtifactsOutput)' == 'true'">
+    <ArtifactsBinOutputName>$([MSBuild]::ValueOrDefault('$(ArtifactsBinOutputName)', 'bin'))\Rtd</ArtifactsBinOutputName>
+    <ArtifactsPublishOutputName>$([MSBuild]::ValueOrDefault('$(ArtifactsPublishOutputName)', 'publish'))\Rtd</ArtifactsPublishOutputName>
+  </PropertyGroup>
+
+  <!-- obj. _RtdbSeparatedObj is compared before the compile with what IntermediateOutputPath became in the end (guard.targets) -->
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true' and '$(UseArtifactsIntermediateOutput)' == 'true'">
+    <_RtdbPivots>$(Configuration.ToLowerInvariant())</_RtdbPivots>
+    <_RtdbPivots Condition="'$(TargetFrameworks)' != '' and '$(TargetFramework)' != ''">$(_RtdbPivots)_$(TargetFramework.ToLowerInvariant())</_RtdbPivots>
+    <_RtdbPivots Condition="'$(RuntimeIdentifier)' != ''">$(_RtdbPivots)_$(RuntimeIdentifier.ToLowerInvariant())</_RtdbPivots>
+    <_RtdbPivots Condition="'$(ArtifactsPivots)' != ''">$(ArtifactsPivots)</_RtdbPivots>
+    <_RtdbSeparatedObj>$(BaseIntermediateOutputPath)Rtd\$(_RtdbPivots)\</_RtdbSeparatedObj>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true' and '$(UseArtifactsIntermediateOutput)' != 'true'">
+    <_RtdbSeparatedObj Condition="'$(IntermediateOutputPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(IntermediateOutputPath)'))Rtd\</_RtdbSeparatedObj>
+    <_RtdbSeparatedObj Condition="'$(IntermediateOutputPath)' == ''">$(BaseIntermediateOutputPath)Rtd\$(_RtdbPlatformFolder)$(Configuration)\</_RtdbSeparatedObj>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_RtdbActive)' == 'true'">
+    <IntermediateOutputPath>$(_RtdbSeparatedObj)</IntermediateOutputPath>
+  </PropertyGroup>
+
+</Project>

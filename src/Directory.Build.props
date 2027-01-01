@@ -1,0 +1,78 @@
+<Project>
+
+  <!-- How dependencies are brought in (pinned in the lock, fails on inconsistency, fails on a vulnerability advisory). The same for all of our own projects -->
+  <Import Project="$(MSBuildThisFileDirectory)../DependencyPolicy.props" />
+
+  <!-- Applies the governance rules that read source (tests/Architecture/Analyzers) to the modules. Build time only; they do not go into the distribution.
+       Hosts (src/Hosts/) are not modules, so the rules are not applied to them (module-structure.md「ホスト（Hosts）」) -->
+  <PropertyGroup>
+    <_RtdIsHost>$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/Hosts/'))</_RtdIsHost>
+    <!-- Not applied to the stable set of self-observation (RtdAssemblySuffix below). The rules identify a module by assembly name, so a rename causes false positives,
+         and the same source is already checked by the normal build -->
+    <_RtdGoverned Condition="'$(_RtdIsHost)' != 'true' and '$(RtdAssemblySuffix)' == ''">true</_RtdGoverned>
+  </PropertyGroup>
+
+  <!-- Brings the governance attributes (src/Governance/) into each module as internal types. Separate from whether the Analyzer is present, so that
+       source with the attributes also compiles in a build without governance (the stable set of self-observation) -->
+  <ItemGroup Condition="'$(_RtdIsHost)' != 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Governance/*.cs" Link="Governance/%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+
+  <!-- In CI, builds are deterministic (source paths normalized for Source Link). For every module, since the packages bundle them -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Mark that governance was applied. It appears in the settings passed to the compiler (GeneratedMSBuildEditorConfig in obj), so the governance tests can check that none was missed -->
+  <PropertyGroup Condition="'$(_RtdGoverned)' == 'true'">
+    <RtdGovernanceAttached>true</RtdGovernanceAttached>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_RtdGoverned)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../tests/Architecture/Analyzers/RealtimeDebugger.Tests.Architecture.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <CompilerVisibleProperty Include="RtdGovernanceAttached" />
+  </ItemGroup>
+
+  <!--
+    Self-observation (viewing RTD with RTD. dev/docs/self-observation.md). Nothing happens unless specified. Unlike governance, it changes the build output itself, so it is opt-in.
+    - RtdAssemblySuffix (e.g. .Stable): the build that makes the runtime (Instrumentation and Protocol) of the stable set. Adds a suffix to the assembly name so that
+      it coexists in one process with the assembly of the same name under development (the observing debugger and the rewriter are separate processes, so they are not renamed)
+    - RtdSelfObserve=true: the build that instruments the RTD under development with the stable set
+    Both separate obj and bin into artifacts/self-observe/ (with the normal obj, instrumented or renamed DLLs would flow into the normal build through incremental builds).
+    The output location is decided before the SDK, so it is switched in props
+  -->
+  <PropertyGroup>
+    <_RtdSelfObserveRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..', 'artifacts', 'self-observe'))</_RtdSelfObserveRoot>
+  </PropertyGroup>
+
+  <!-- The SDK excludes only the current output location from the default items. When the output location is moved, it would pick up the normal obj (generated *.cs) inside the project -->
+  <PropertyGroup Condition="'$(RtdAssemblySuffix)' != '' or '$(RtdSelfObserve)' == 'true'">
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RtdAssemblySuffix)' != ''">
+    <!-- Namespaces, type names and versions are not changed (types are distinguished by assembly-qualified name). Where a csproj sets AssemblyName (such as RealtimeDebugger of the exe), that wins -->
+    <AssemblyName>$(MSBuildProjectName)$(RtdAssemblySuffix)</AssemblyName>
+    <!-- restore matches project references against the lock by PackageId (default is AssemblyName). Kept at the original name so that the rename does not cause an inconsistency -->
+    <PackageId>$(MSBuildProjectName)</PackageId>
+    <BaseIntermediateOutputPath>$(_RtdSelfObserveRoot)stable-build\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(_RtdSelfObserveRoot)stable-build\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RtdSelfObserve)' == 'true'">
+    <BaseIntermediateOutputPath>$(_RtdSelfObserveRoot)latest\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(_RtdSelfObserveRoot)latest\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <RtdSelfObserveStableDir>$(_RtdSelfObserveRoot)stable\</RtdSelfObserveStableDir>
+    <!-- The range to instrument. Instrumentation is stage 2, Transformation is not loaded in this process, and screen capture is P/Invoke with nothing worth viewing -->
+    <RtdSelfObserveInstrumented Condition="'$(MSBuildProjectName)' == 'RealtimeDebugger.Observation' or '$(MSBuildProjectName)' == 'RealtimeDebugger.UI' or '$(MSBuildProjectName)' == 'RealtimeDebugger.Protocol' or '$(MSBuildProjectName)' == 'RealtimeDebugger.Hosts.App'">true</RtdSelfObserveInstrumented>
+    <!-- Instrumentation happens only when requested (the default of the targets is not to instrument). Projects in the range to instrument request it -->
+    <RtdbInstrument Condition="'$(RtdSelfObserveInstrumented)' == 'true'">true</RtdbInstrument>
+    <!-- The whole build already goes to its own folders (above) -->
+    <RtdbSeparateOutput>false</RtdbSeparateOutput>
+    <!-- Passed to the instrumentation targets (src/Directory.Build.targets imports them from build/ of the set). The rewriter and the runtime are those of the set -->
+    <RtdbTransformerDll>$(RtdSelfObserveStableDir)transformer\RealtimeDebugger.Transformation.dll</RtdbTransformerDll>
+    <RtdbRuntimeAssembly>$(RtdSelfObserveStableDir)runtime\RealtimeDebugger.Instrumentation.Stable.dll</RtdbRuntimeAssembly>
+  </PropertyGroup>
+
+</Project>

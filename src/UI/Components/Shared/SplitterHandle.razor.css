@@ -1,0 +1,35 @@
+/* The overlay while dragging covers the whole screen, so that it follows even when the pointer leaves the handle. */
+
+.splitter {
+    background-color: var(--border);
+    touch-action: none;
+    user-select: none;
+}
+
+.splitter:hover {
+    background-color: var(--border-strong);
+}
+
+.splitter-vertical {
+    cursor: col-resize;
+}
+
+.splitter-horizontal {
+    cursor: row-resize;
+}
+
+.splitter-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    touch-action: none;
+    user-select: none;
+}
+
+.splitter-overlay-vertical {
+    cursor: col-resize;
+}
+
+.splitter-overlay-horizontal {
+    cursor: row-resize;
+}

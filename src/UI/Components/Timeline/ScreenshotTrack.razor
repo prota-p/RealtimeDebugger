@@ -1,0 +1,48 @@
+@* `Plugin Track` (thumbnail type): a filmstrip that places thumbnails at the columns with a `Screenshot Frame` within the visible range.
+   It has the form column → row reference, separate from a series of int samples (TimelineTrack) (ui/overview.md「プラグインの拡張点」).
+   Outside `Screenshot Coverage`, nothing is drawn, same as outside the window (no boundary is drawn. The presence of thumbnails tells it).
+   The timeline pane and the projection own the assembly (querying the visible range and making data URIs); here the received columns are only placed. *@
+
+<div class="screenshot-track"
+     data-track="screenshot"
+     data-empty="@(View.Tiles.Count == 0 ? "true" : null)"
+     style="width:@(View.ColumnCount * ColumnPx)px">
+    @foreach (var tile in View.Tiles)
+    {
+        @* Later ticks become later elements, so overlaps naturally fall into the form "a newer screen covers the right side of an older one" (z-index is not used). *@
+        @* Without a key, all images would be sent again every time the visible range shifts. *@
+        <img class="screenshot-tile"
+             @key="tile.TickSeq"
+             data-screenshot-state="frame"
+             data-screenshot-tick="@tile.TickSeq"
+             style="left:@(tile.Column * ColumnPx)px"
+             src="@tile.ImageDataUri"
+             alt="" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ScreenshotTrackView View { get; set; } = default!;
+
+    /// <summary>Width of one column (px). The fixed scale of the timeline itself; column number → x is decided by this value only.</summary>
+    [Parameter, EditorRequired]
+    public int ColumnPx { get; set; }
+
+    // The displayed content last drawn. The parent creates a new instance only when the visible range changes, so the same instance needs no re-render
+    // (the data URI of one thumbnail is several KB, and the attributes for the visible range must not be diffed every tick).
+    private ScreenshotTrackView? _rendered;
+
+    protected override void OnInitialized() => _rendered = View;
+
+    protected override bool ShouldRender()
+    {
+        if (ReferenceEquals(_rendered, View))
+        {
+            return false;
+        }
+
+        _rendered = View;
+        return true;
+    }
+}

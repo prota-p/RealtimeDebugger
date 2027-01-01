@@ -1,0 +1,254 @@
+@* Container of the timeline: puts a child (SVG) drawn only for the visible range, by absolute positioning, in a horizontally scrolling box as wide as the total columns.
+   C# holds the state of the visible range (first column, number of columns), and JS is only a mirror of input (scroll / resize notifications) and output (writing scrollLeft).
+   Therefore it works the same in an environment without JS (bUnit), with only the default number of columns and the first column in C#. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="timeline-viewport" @ref="_container">
+    <div class="timeline-viewport-track" style="width:@(TotalColumns * ColumnPx)px">
+        <div class="timeline-viewport-content" style="left:@(Range.FirstColumn * ColumnPx)px">
+            @ChildContent
+        </div>
+        @if (EndContent is not null)
+        {
+            <div class="timeline-viewport-end">@EndContent</div>
+        }
+    </div>
+</div>
+
+@code {
+    private const string ModulePath = "./_content/RealtimeDebugger.UI/Components/Timeline/TimelineViewport.razor.js";
+
+    /// <summary>Total columns of the horizontal axis (the whole window). The container is as wide as these columns, and the child draws only the visible range of them.</summary>
+    [Parameter, EditorRequired]
+    public int TotalColumns { get; set; }
+
+    /// <summary>Width of one column (px). The scale is fixed, so it does not change while rendering.</summary>
+    [Parameter, EditorRequired]
+    public int ColumnPx { get; set; }
+
+    /// <summary>Number of extra columns drawn before and after the visible range (prevents blank edges while scrolling).</summary>
+    [Parameter]
+    public int Overscan { get; set; }
+
+    /// <summary>Number of visible columns assumed when there is no JS (= the width cannot be measured).</summary>
+    [Parameter]
+    public int DefaultColumns { get; set; } = 400;
+
+    /// <summary>When the range to draw (first column, number of columns) changed. The parent projects and draws only this range.</summary>
+    [Parameter]
+    public EventCallback<TimelineViewportRange> OnViewportChanged { get; set; }
+
+    /// <summary>Whether to keep the right end in view (the parent owns this state).</summary>
+    [Parameter]
+    public bool FollowEnd { get; set; }
+
+    /// <summary>When a person scrolled by hand (does not include our own moves). The argument is whether the position is at the right end.</summary>
+    [Parameter]
+    public EventCallback<bool> OnUserScroll { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Content kept at the right end of what is visible.</summary>
+    [Parameter]
+    public RenderFragment? EndContent { get; set; }
+
+    // IJSRuntime is the only dependency a part may inject (coding-standards「UI 層 > コンポーネントの責務境界」).
+    // It is a port to the browser as a rendering surface, and brings along neither app state nor the observation stack. bUnit provides its own.
+    private ElementReference _container;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<TimelineViewport>? _self;
+    private bool _disposed;
+
+    private int _firstColumn;
+    private int _visibleColumns;
+
+    // The last known scroll position: what this part wrote, or where a person moved to. A notification at this position is not a person's scroll,
+    // and scrolling to the end moves only while the container is still here. null = nothing known yet.
+    private double? _left;
+
+    /// <summary>The first column visible from the current scroll position.</summary>
+    public int FirstColumn => _firstColumn;
+
+    /// <summary>Number of columns now visible (from the width measured by JS. <see cref="DefaultColumns"/> if not measured).</summary>
+    public int VisibleColumns => _visibleColumns;
+
+    /// <summary>The range the child must draw (visible range + overscan).</summary>
+    public TimelineViewportRange Range { get; private set; }
+
+    private int MaxFirstColumn => Math.Max(0, TotalColumns - _visibleColumns);
+
+    // The default number of columns is provisional until JS measures the width. Range is decided in the first OnParametersSetAsync, which sends the first notification to the parent.
+    protected override void OnInitialized() => _visibleColumns = DefaultColumns;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // When the total columns shrink (the run is switched, a Recording is closed), the current first column goes out of range.
+        _firstColumn = FollowEnd ? MaxFirstColumn : Math.Min(_firstColumn, MaxFirstColumn);
+        await UpdateRangeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            if (await InvokeAsync<ViewportMeasure?>("observe", _self) is { } measure && !_disposed)
+            {
+                _left = measure.Left;
+                await ApplyAsync(measure.Left, measure.Width);
+            }
+        }
+
+        // Right after the content grows, the DOM is not at the end even if the first column in C# is the same, so it is sent to JS on every render.
+        if (FollowEnd)
+        {
+            await MoveAsync("scrollToEnd", _left);
+        }
+    }
+
+    /// <summary>Notification of scroll / resize from JS (thinned to once per frame by rAF). This side holds the state.</summary>
+    [JSInvokable]
+    public async Task OnViewportScrolledAsync(double scrollLeft, double clientWidth, bool isAtEnd)
+    {
+        // 1px of tolerance, same as the end check (browsers round fractional positions).
+        var isUserScroll = _left is not { } known || Math.Abs(scrollLeft - known) > 1;
+        _left = scrollLeft;
+
+        // Notify a person's scroll first. If the range were notified first, the parent would re-render while still following and scroll back to the right end, taking away the position the person moved to.
+        if (isUserScroll)
+        {
+            await OnUserScroll.InvokeAsync(isAtEnd);
+        }
+
+        await ApplyAsync(scrollLeft, clientWidth);
+    }
+
+    private async Task ApplyAsync(double scrollLeft, double clientWidth)
+    {
+        var first = Math.Max(0, (int)(scrollLeft / ColumnPx));
+        var columns = Math.Max(1, (int)Math.Ceiling(clientWidth / ColumnPx));
+
+        // A late notification of a position written for an earlier total must not pull the range back.
+        if (FollowEnd)
+        {
+            first = Math.Max(0, TotalColumns - columns);
+        }
+
+        if (first != _firstColumn || columns != _visibleColumns)
+        {
+            _firstColumn = first;
+            _visibleColumns = columns;
+            await UpdateRangeAsync();
+        }
+    }
+
+    /// <summary>If the column is not visible, scrolls until it is (does not move if it is visible).</summary>
+    public async ValueTask ScrollToColumnAsync(int column)
+    {
+        if (column >= _firstColumn && column < _firstColumn + _visibleColumns)
+        {
+            return;
+        }
+
+        // Puts the column in the middle of the visible range instead of just inside the edge (so that before and after can be followed on).
+        var first = Math.Clamp(column - (_visibleColumns / 2), 0, MaxFirstColumn);
+        if (first != _firstColumn)
+        {
+            _firstColumn = first;
+            await UpdateRangeAsync();
+        }
+
+        await MoveAsync("scrollTo", first * ColumnPx);
+    }
+
+    // When it did not move (null), no scroll comes, so the position is not updated.
+    private async ValueTask MoveAsync(string function, double? argument)
+    {
+        if (await InvokeAsync<double?>(function, argument) is { } left)
+        {
+            _left = left;
+        }
+    }
+
+    private TimelineViewportRange ComputeRange()
+    {
+        if (TotalColumns <= 0)
+        {
+            return default;
+        }
+
+        var first = Math.Max(0, _firstColumn - Overscan);
+        var last = Math.Min(TotalColumns - 1, _firstColumn + _visibleColumns - 1 + Overscan);
+        return new TimelineViewportRange(first, Math.Max(0, last - first + 1));
+    }
+
+    private async Task UpdateRangeAsync()
+    {
+        var next = ComputeRange();
+        if (next == Range)
+        {
+            return;
+        }
+
+        Range = next;
+        StateHasChanged();
+        await OnViewportChanged.InvokeAsync(next);
+    }
+
+    // Scrolling is only a matter of display, with nothing to lose. Not only when the rendering surface is already gone (JSDisconnected),
+    // but also when the parent removed and disposed this part during the await of the call (ObjectDisposed), it is treated the same.
+    // If the latter were not caught, it would bring down the whole host as an unhandled exception of the render loop.
+    private async ValueTask<T?> InvokeAsync<T>(string function, params object?[] args)
+    {
+        try
+        {
+            return await ModuleAsync() is { } module ? await module.InvokeAsync<T?>(function, [_container, .. args]) : default;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>What JS measures when the watch starts (px).</summary>
+    internal sealed record ViewportMeasure(double Left, double Width);
+
+    /// <summary>Loads the JS module lazily. null after disposal (it may be disposed during the await of import, so it is also checked after import).</summary>
+    private async ValueTask<IJSObjectReference?> ModuleAsync()
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+        return _disposed ? null : _module;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var module = _module;
+        _disposed = true;
+        if (module is not null)
+        {
+            try
+            {
+                // Remove the observation before discarding the module (if it were not removed, ResizeObserver would call the disposed reference).
+                await module.InvokeVoidAsync("unobserve", _container);
+                await module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
+    }
+}

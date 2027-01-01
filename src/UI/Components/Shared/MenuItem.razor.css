@@ -1,0 +1,30 @@
+.menu-item {
+    padding: var(--space-1) var(--space-3);
+    border: none;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.menu-item:hover:enabled,
+.menu-item:focus-visible {
+    background-color: var(--bg-hover);
+    outline: none;
+}
+
+.menu-item:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* The chosen item (in a menu for choosing one). */
+.menu-item[aria-checked="true"] {
+    font-weight: 600;
+}
+
+.menu-item[data-danger="true"] {
+    color: var(--danger);
+}

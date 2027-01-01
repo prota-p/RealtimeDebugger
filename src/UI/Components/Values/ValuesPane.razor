@@ -1,0 +1,938 @@
+@* Values: recorded values of the focused statement (if the Focus has a hit, the values of that hit) and Inspect (live evaluation in the running process. ui/overview.md「Values の意味論」).
+   The root level has two groups with headings (Watch = expressions → Locals = all variables of the statement), and free expressions are the third group Inspect (only when there are any). A statement not passed yet also shows the two groups with names only. Boundary rows, rows read later and free expressions are Inspect.
+   Tells apart the reasons for no value (no statement selected / no Tracepoint placed / not hit / unknown because it is before the retention boundary), and also shows the end of the run (cannot evaluate) and held / waited.
+   `Watch` of the input, editing by double-clicking a name, and the menu of `⋯` and right-click of a value row (value operations. Expression rows also have expression operations) are the operations that change the configuration, and all act on the current set (the display changes after the fact comes back around). *@
+@implements IDisposable
+@using RealtimeDebugger.Observation.Domain.Models.ObservationConfiguration
+@using RealtimeDebugger.Observation.Domain.Models.Trace
+@using RealtimeDebugger.Observation.Public.Inspect
+@using RealtimeDebugger.Observation.Public.Notices
+@using RealtimeDebugger.Observation.Public.TraceValueExpressions
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IDebuggerRequests Requests
+@inject TimeProvider Clock
+@inject IUiText UiText
+@inject ILogger<ValuesPane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+
+<div class="values-pane"
+     data-pane-content="Values"
+     data-values-state="@DataValue.Of(_view.State)"
+     data-stmt-id="@_view.Header?.StatementId"
+     data-tick="@_view.Header?.TickSeq"
+     data-focus-hit="@(_view.Header is null ? null : Focus.HitSeq)"
+     data-thread="@_view.Header?.ThreadId"
+     data-run-running="@(_view.Header is { } h ? (h.IsRunRunning ? "true" : "false") : null)"
+     data-held="@(_view.Header?.Held is null ? null : "true")"
+     data-waited="@(_view.Header?.Waited is null ? null : "true")"
+     data-waited-ms="@_view.Header?.Waited?.WaitMs"
+     data-values-last-run-tick="@_view.NotRecorded?.LastRunTickSeq"
+     data-values-last-recorded-tick="@_view.NotRecorded?.LastRecordedTickSeq"
+     data-inspect-enabled="@(CanInspect ? "true" : "false")">
+    @* Notice bar (ui/problems.md「問題の表示」 rule 3): configuration rejections for the focused project (Notice), and what is local to this pane (failed requests: duplicate, not delivered). *@
+    @if (_rejections is { } rejections)
+    {
+        <NoticeBar Kind="@DataValue.Of(NoticeKind.ObservationConfigurationRejected)"
+                   Text="@UiText.NoticeText(rejections.Latest)"
+                   Others="rejections.Others"
+                   OthersText="@UiText.NoticeOthers(rejections.Others)"
+                   Title="@UiText.NoticeTooltip(rejections.All, rejections.Dropped)" />
+    }
+    @if (Problems.Of(RequestOrigin.Values) is { } problem)
+    {
+        <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+    }
+    @if (_view.Header is { } header)
+    {
+        <div class="values-header">
+            @* The heading is one hit (the same fact as a hit row of the Trace Log), so the value recording mark is at the head. It is a mark of a fact, so it is filled and unclickable. *@
+            <ObservationMark Kind="ObservationMarkKind.Trace" />
+            <span class="values-location" title="@UiText.ValuesLocationTooltip(header.Method, header.StatementId)">@header.File:@header.Line</span>
+            <span class="values-tick">@UiText.TickAt(header.TickSeq, header.HitAt) · @UiText.ThreadLabel(header.ThreadId)</span>
+            @* Steps through hits of the same statement in time order (selecting that hit = pinned to that tick). *@
+            <ToolButton data-hit-step="previous" disabled="@(header.PreviousHit is null)" title="@UiText.ValuesPreviousHitTooltip" OnClick="() => StepHit(header.PreviousHit)">@UiText.ValuesPreviousHit</ToolButton>
+            <ToolButton data-hit-step="next" disabled="@(header.NextHit is null)" title="@UiText.ValuesNextHitTooltip" OnClick="() => StepHit(header.NextHit)">@UiText.ValuesNextHit</ToolButton>
+            @if (!header.IsRunRunning)
+            {
+                <Badge Kind="BadgeKind.Terminated" data-values-badge="terminated">@UiText.RunTerminated</Badge>
+            }
+            @if (header.Held is { } held)
+            {
+                <HeldMark Count="held.Threads" data-values-badge="held" title="@UiText.HeldTooltip(held)" />
+            }
+            @if (header.Waited is { } waited)
+            {
+                <Badge Kind="BadgeKind.Waited" data-values-badge="waited" title="@UiText.WaitedTooltip(waited.WaitMs, waited.At)">@UiText.StatusWaited(waited.WaitMs)</Badge>
+            }
+        </div>
+        <form class="values-inspect" data-inspect-form @onsubmit="SubmitDraftAsync" @onsubmit:preventDefault="true">
+            @* The input is writable even after the run ends (for adding to Watch). Only Inspect needs a live run. *@
+            <TextInput data-inspect-input
+                       placeholder="@UiText.InspectExpressionPlaceholder"
+                       Value="@_draftExpression"
+                       ValueChanged="draft => _draftExpression = draft ?? string.Empty" />
+            <ToolButton Type="ToolButtonType.Submit" data-inspect-submit disabled="@(!CanInspect)" title="@UiText.InspectSubmitTooltip">@UiText.InspectSubmit</ToolButton>
+            <ToolButton data-watch-draft
+                        Pending="_watchAddPending"
+                        disabled="@(!CanWatchDraft)"
+                        title="@UiText.WatchDraftTooltip(CurrentSetName)"
+                        OnClick="WatchDraftAsync">@UiText.WatchPromote</ToolButton>
+        </form>
+        @if (!CanInspect)
+        {
+            <div class="values-note" data-inspect-note>@UiText.InspectRunEnded</div>
+        }
+        <div class="values-tree">
+            @Groups(Roots)
+        </div>
+        @* Full text of the selected expression (where the full text of a short name is read). Not an input, so it has no border, and is selectable and copyable text. *@
+        <div class="values-expression" data-inspect-expression="@_selectedExpression">
+            <span class="values-expression-label">@UiText.InspectSelectedExpression</span>
+            <span class="values-expression-text">@_selectedExpression</span>
+        </div>
+    }
+    else if (_view.NotRecorded is { } notRecorded)
+    {
+        @* Ran, but no values were captured: does not substitute previously captured values, tells the fact in one line, and shows the way to the last hit that captured values (the same value recording mark as the heading + tick).
+           Not clickable if that hit has left the window (the tick is readable). *@
+        <div class="values-not-recorded">
+            <span>@UiText.ValuesNotRecorded(notRecorded.LastRunTickSeq)</span>
+            <ToolButton data-hit-step="lastRecorded"
+                        disabled="@(notRecorded.LastRecorded is null)"
+                        title="@UiText.ValuesLastRecordedHitTooltip(notRecorded.LastRecordedTickSeq, notRecorded.LastRecorded is not null)"
+                        OnClick="() => GoToLastRecorded(notRecorded)"><ObservationMark Kind="ObservationMarkKind.Trace" />@UiText.ValuesLastRecordedHit(notRecorded.LastRecordedTickSeq)</ToolButton>
+        </div>
+    }
+    else if (_view.NotHit is not null)
+    {
+        @* Not passed yet: tells "not passed yet" as it is now, and below it shows the same two groups with names only (values are `—`. Variables to make into expressions can be chosen before it passes). *@
+        <EmptyState Message="@EmptyMessage" />
+        <div class="values-tree">
+            @Groups(_view.Roots)
+        </div>
+    }
+    else
+    {
+        <EmptyState Message="@EmptyMessage" />
+    }
+</div>
+
+@code {
+    // Groups at the root level: heading `Watch` (expression mark + count) → expression rows (if none, one line on how to add) → heading `Locals` (count) → Locals rows → if there are free expressions, heading `Inspect` (count) → free expression rows. Groups cannot be collapsed.
+    private RenderFragment Groups(IReadOnlyList<ValueNode> roots)
+    {
+        var watch = roots.Where(node => node.Origin == ValueOrigin.WatchExpression).ToList();
+        var locals = roots.Where(node => node.Origin == ValueOrigin.Local).ToList();
+        var inspected = roots.Where(node => node.Origin == ValueOrigin.Inspect).ToList();
+        return @<text>
+            <div class="var-group-head" data-var-group-head="watch">
+                <ObservationMark Kind="ObservationMarkKind.Expression" />
+                <span class="var-group-name" title="@UiText.ValuesWatchGroupTooltip">@UiText.ValuesWatchGroup</span>
+                <span class="var-group-count">@watch.Count</span>
+            </div>
+            @if (watch.Count == 0)
+            {
+                <div class="var-watch-empty" data-watch-empty>@UiText.ValuesWatchEmpty</div>
+            }
+            else
+            {
+                @Tree(watch)
+            }
+            <div class="var-group-head" data-var-group-head="locals">
+                <span class="var-group-name" title="@UiText.ValuesLocalsGroupTooltip">@UiText.ValuesLocalsGroup</span>
+                <span class="var-group-count">@locals.Count</span>
+                @if (_view.LocalsNotRecorded)
+                {
+                    @* The reason is told only once, in the heading (row values have the same text as a statement not passed yet). *@
+                    <span class="var-group-note" data-locals-not-recorded title="@UiText.ValuesLocalsNotRecordedTooltip">@UiText.ValuesLocalsNotRecorded</span>
+                }
+            </div>
+            @Tree(locals)
+            @if (inspected.Count > 0)
+            {
+                @* The heading also tells the boundary between recorded values (the two groups above) and values read now. Not shown without free expressions. *@
+                <div class="var-group-head" data-var-group-head="inspect">
+                    <span class="var-group-name" title="@UiText.ValuesInspectGroupTooltip">@UiText.ValuesInspectGroup</span>
+                    <span class="var-group-count">@inspected.Count</span>
+                </div>
+                @Tree(inspected)
+            }
+        </text>;
+    }
+
+    private RenderFragment Tree(IReadOnlyList<ValueNode> nodes) =>
+        @<VariableTreeView Nodes="nodes"
+                          Depth="0"
+                          IsExpanded="IsExpanded"
+                          ChildrenOf="ChildrenOf"
+                          CanExpand="CanExpand"
+                          IsPending="IsPending"
+                          StatusOf="StatusOf"
+                          PendingText="@UiText.InspectPending"
+                          ReadMarkLabel="@UiText.InspectReadMark"
+                          ClockText="UiText.ClockTime"
+                          EvaluatedAtText="UiText.InspectEvaluatedAt"
+                          ElapsedOf="ElapsedOf"
+                          ElapsedText="UiText.InspectElapsed"
+                          ElapsedTooltip="@UiText.InspectElapsedTooltip"
+                          FeedbackText="UiText.CompilationFeedbackText"
+                          GetterFailureText="@UiText.InspectGetterFailedAfterHit"
+                          LiveBoundaryTooltip="@UiText.ValuesLiveBoundaryTooltip"
+                          LiveBoundaryDisabledText="@UiText.InspectRunEnded"
+                          BeforeHitText="@UiText.ValuesBeforeHitValue"
+                          WatchGapNote="UiText.ValuesWatchGapNote"
+                          WatchGapTooltip="UiText.WatchGapTooltip"
+                          RereadLabel="@UiText.ValuesReread"
+                          RereadTooltip="@UiText.ValuesRereadTooltip"
+                          CanReread="CanInspect"
+                          OnReread="RereadAsync"
+                          SelectedExpression="@_selectedExpression"
+                          OnToggle="ToggleAsync"
+                          OnSelect="Select"
+                          MoreTooltip="@UiText.OperationMoreTooltip"
+                          OnMenu="OpenValueMenu"
+                          EditingExpression="@_editingExpression"
+                          EditDraft="@_editDraft"
+                          OnStartEdit="StartEdit"
+                          OnEditDraftChanged="draft => _editDraft = draft"
+                          OnCommitEdit="CommitEditAsync"
+                          OnCancelEdit="CancelEdit"
+                          RowTexts="_rowTexts"
+                          ExtentMarkOf="ExtentMarkOf"
+                          CountDraftOf="CountDraftOf"
+                          CanReadElements="CanReadElements"
+                          OnCountDraftChanged="draft => _countDrafts[draft.Row.SequenceRow!.Of] = draft.Draft"
+                          OnReadElements="ReadElementsAsync" />;
+
+    /// <summary>Result of one Inspect. Only the latest one is held per expression (not a fact, so it does not go into the store).</summary>
+    /// <param name="ElapsedMicros">Time the debuggee spent on evaluation and copying. null for a response that did not evaluate.</param>
+    private sealed record LiveResult(InspectResponseStatus Status, DateTimeOffset EvaluatedAt, VariableNode? Result, string ErrorSummary, TraceValueExpressionCompilationStatus? Compilation, long? ElapsedMicros = null);
+
+    // Evaluation time of that read, for an entry of read values (boundary row, root of a free expression).
+    private long? ElapsedOf(ValueNode node) => _live.GetValueOrDefault(node.IsLiveBoundary ? node.LiveBoundaryOf! : node.Expression)?.ElapsedMicros;
+
+    private RenderScheduler _render = default!;
+    private ValuesView _view = ValuesView.NoStatementView;
+
+    // Temporary state per focused statement. All discarded when the statement changes (expressions and live results of another tree are not carried over).
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LiveResult> _live = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _inFlight = new(StringComparer.Ordinal);
+
+    // Extent per sequence expression (`elements` written by `Read` of the status row. `Read again` reads with the same extent), responses of `Raw view` (keyed by the sequence expression), and drafts of the count input.
+    // For all of them, closing the boundary row or rereading a value above discards those under it.
+    private readonly Dictionary<string, TraceValueExtent> _extents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LiveResult> _rawViews = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _countDrafts = new(StringComparer.Ordinal);
+    private ValueTreeLabels _labels = default!;
+    private ValueTreeRowTexts _rowTexts = default!;
+
+    // `Raw view` reads the members of the sequence itself (does not copy elements). Full text reads the string up to the limit (copies neither members nor elements).
+    private static readonly TraceValueExtent RawViewExtent = new(Elements: 0);
+    private static readonly TraceValueExtent FullTextExtent = new(Depth: 0, Elements: 0, Chars: TraceValueExtent.MaxChars);
+    private readonly List<string> _freeExpressions = [];
+    private int? _statementOfLocalState;
+    private int _generation;
+    private string _draftExpression = string.Empty;
+    private string _selectedExpression = string.Empty;
+
+    // The expression being edited in place (only expressions of the current set) and its draft. Discarded when the statement changes.
+    private string? _editingExpression;
+    private string _editDraft = string.Empty;
+
+    // Material for adding with `Watch` of the input and for editing in place. Rejections are projected from Notice (copy of the store), and duplicate / not delivered are in RequestProblems (cleared by the next request and by a statement change).
+    // Adding from a value row is `Add to watch` in the menu (ObjectOperations makes the request, and duplicates and failures are also told in the notice bar of this pane).
+    private string _projectStableKey = string.Empty;
+    private NoticeDigest? _rejections;
+
+    // The row of the shown statement in the current set (for looking up the extent marks of expressions).
+    private ObservationSetRow? _currentRow;
+    private bool _watchAddPending;
+
+    private bool CanInspect => _view.Header is { IsRunRunning: true };
+
+    // A project without a key cannot be named from the configuration. Not clickable while a request is in progress, either. `Watch` of the input also needs an expression to be written.
+    private bool CanPromote => !_watchAddPending && !string.IsNullOrEmpty(_projectStableKey);
+
+    private bool CanWatchDraft => _draftExpression.Trim().Length > 0 && CanPromote;
+
+    // Name of the destination of adding (the current set). The hover tells where it goes.
+    private string CurrentSetName => Store.ObservationConfiguration.Snapshot.Accepted.CurrentSet.Name;
+
+    // Root level: expression group → variable group (an expression does not go under a variable even if it starts with the variable name) → free expressions.
+    private IReadOnlyList<ValueNode> Roots =>
+        _freeExpressions.Count == 0 ? _view.Roots : [.. _view.Roots, .. _freeExpressions.Select(LiveRoot)];
+
+    private string EmptyMessage => _view.State switch
+    {
+        ValuesState.NoTracepoint => UiText.ValuesNoTracepoint,
+        // While pinned, it can only tell "none up to that tick" (the Trace Log has later hits).
+        ValuesState.NoHit => Focus.IsPinned ? UiText.ValuesNoHitUpToTick : UiText.ValuesNoHit,
+        ValuesState.Unknown => UiText.ValuesUnknown,
+        ValuesState.NotInRecording => UiText.ValuesNotInRecording,
+        ValuesState.OutsideRecordedRange => UiText.ProjectDisplayGap(ProjectDisplayGap.OutsideRecordedRange),
+        ValuesState.StatementNotInMap => UiText.ValuesStatementNotInMap,
+        _ => UiText.ValuesNoStatement,
+    };
+
+    protected override void OnInitialized()
+    {
+        _labels = new ValueTreeLabels(UiText.ValuesNonPublicMembers, UiText.ValuesRawView);
+        _rowTexts = new ValueTreeRowTexts(
+            UiText.ValuesSequenceStatus,
+            UiText.ValuesSequenceThrew,
+            UiText.ValuesNotEnumeratedTooltip,
+            UiText.ValuesSequenceAtMaxTooltip,
+            UiText.ValuesSequenceCountTooltip,
+            UiText.ValuesReadElements,
+            UiText.ValuesReadElementsTooltip,
+            UiText.ValuesRawViewTooltip,
+            UiText.ValuesRecordedSequenceTooltip);
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Problems.Changed += OnProblemsChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Problems.Changed -= OnProblemsChanged;
+    }
+
+    private void OnProblemsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Reads the snapshot and rebuilds the display content. Does not re-render if equal by value.</summary>
+    /// <returns>Whether the display content changed.</returns>
+    private bool Rebuild()
+    {
+        var runs = FocusRuns.Of(Store, Focus);
+        var run = Focus.RunId is { } runId ? runs.FindRun(runId) : null;
+        var project = run is not null && Focus.BuildId is { } buildId ? run.FindProject(buildId) : null;
+        if (_statementOfLocalState != Focus.StatementId)
+        {
+            ResetLocalState();
+            _statementOfLocalState = Focus.StatementId;
+        }
+
+        var changed = false;
+        var projectStableKey = project?.InstrumentationMap.ProjectStableKey ?? string.Empty;
+        var rejections = string.IsNullOrEmpty(projectStableKey)
+            ? null
+            : NoticeProjection.ObservationConfigurationRejections(Store.Notices, Store.ObservationConfiguration.Snapshot.Revision, projectStableKey);
+        if (!string.Equals(projectStableKey, _projectStableKey, StringComparison.Ordinal) || !Equals(rejections, _rejections))
+        {
+            _projectStableKey = projectStableKey;
+            _rejections = rejections;
+            changed = true;
+        }
+
+        // Inspect goes to live even while pinned to a tick (ui/overview.md「Values の意味論」), so whether it is possible is judged by the live run with the same run id.
+        var isLiveRunRunning = Focus.RunId is { } focusedRun && (Store.FindRun(focusedRun)?.IsRunning ?? false);
+        // Window for looking up the hit of the Focus and the hits before and after (all of the focused project. Can also step to hits after the tick of the Focus).
+        var window = run is not null && project is not null && Focus.StatementId is not null && runs.TickRangeOf(run.RunId) is { } range
+            ? runs.CaptureTraceTickHistory(run.RunId, project.BuildId, range.From, range.To)
+            : null;
+        ValuesHitPosition? focusHit = Focus.HitSeq is { } hitSeq && Focus.TickSeq is { } tickSeq ? new ValuesHitPosition(tickSeq, hitSeq) : null;
+        // Expression rows can be edited only in LIVE (a project of a Recording has no intent).
+        var isRecording = Focus.Mode == FocusMode.Recording;
+        var next = ValuesProjection.Build(
+            run, project, Focus.StatementId, isLiveRunRunning, isRecording, focusHit, window);
+        if (!next.Equals(_view))
+        {
+            _view = next;
+            changed = true;
+        }
+
+        // The row of that statement in the current set (extent marks of expressions). Changing only the extent does not change the display content, so re-renders when the row changes.
+        var currentRow = ShownStatement is { } shown && projectStableKey.Length > 0
+            ? Store.ObservationConfiguration.Snapshot.Accepted.CurrentSet.FindRow(projectStableKey, shown.StatementId)
+            : null;
+        if (!Equals(currentRow, _currentRow))
+        {
+            _currentRow = currentRow;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private void ResetLocalState()
+    {
+        _expanded.Clear();
+        _live.Clear();
+        _inFlight.Clear();
+        _extents.Clear();
+        _rawViews.Clear();
+        _countDrafts.Clear();
+        _freeExpressions.Clear();
+        _selectedExpression = string.Empty;
+        _editingExpression = null;
+        _editDraft = string.Empty;
+        Problems.Clear(RequestOrigin.Values);
+        // Even if the response of a request in flight arrives later, it is not written to the state of another statement.
+        _generation++;
+    }
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        if (Rebuild())
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>"Previous hit" / "next hit" = selects that hit (the place stays the same statement, pinned to the tick of that hit. The same when clicked while viewing latest).</summary>
+    private void StepHit(ValuesHitPosition? target)
+    {
+        if (target is { } hit && _view.Header is { } header && Focus.FileIndex is { } fileIndex)
+        {
+            Focus.SelectHit(header.RunId, header.BuildId, fileIndex, header.StatementId, hit.TickSeq, hit.HitSeq);
+        }
+    }
+
+    private void GoToLastRecorded(ValuesNotRecorded notRecorded)
+    {
+        if (notRecorded.LastRecorded is { } hit && Focus.FileIndex is { } fileIndex)
+        {
+            Focus.SelectHit(notRecorded.RunId, notRecorded.BuildId, fileIndex, notRecorded.StatementId, hit.TickSeq, hit.HitSeq);
+        }
+    }
+
+    private bool IsExpanded(string expression) => _expanded.Contains(expression);
+
+    // Key that tells what to read (the in-flight mark also uses this key): for a boundary row, the expression to read now; for a status row, the sequence expression; for `Raw view`, the group key; for a row read later, its own expression.
+    private static string InspectTarget(ValueNode node) =>
+        node.IsRawView ? node.Expression : node.SequenceRow?.Of ?? node.LiveBoundaryOf ?? node.Expression;
+
+    private bool IsPending(ValueNode node) => _inFlight.Contains(InspectTarget(node));
+
+    /// <summary>
+    /// Among values read later, those read by their expression when opened: the response has no children, or a sequence at an intermediate level not enumerated yet (the children in the response are members of the sequence, so they are not used).
+    /// A row that no expression can point to cannot be read (only the children in the response are shown).
+    /// </summary>
+    private static bool NeedsRead(ValueNode node) =>
+        node.Source == ValueSource.Live && node.IsValue
+        && (node.Node.Children.Count == 0 || node.Node.Sequence is { Status: SequenceStatus.NotTaken });
+
+    /// <summary>
+    /// Recorded value: recorded children → boundary row (only if readable later). Boundary row: live children from Inspect of its expression.
+    /// Value read later: children in the response, or live children from Inspect of its expression (no boundary, as it is already the present value). A sequence is elements → status row → `Raw view` (<see cref="ValueNode.ChildrenOf"/>).
+    /// `Raw view`: for a sequence not enumerated, the members in the response; otherwise, the members read with `elements` 0.
+    /// </summary>
+    private IReadOnlyList<ValueNode> ChildrenOf(ValueNode node)
+    {
+        if (node.IsRawView)
+        {
+            if (node.Node.Sequence is not null)
+            {
+                return ValueNode.ChildrenOf(node, node.Node, ValueSource.Live, node.EvaluatedAt, _labels);
+            }
+
+            return _rawViews.TryGetValue(node.RawViewOf!, out var raw) && raw.Result is { } members
+                ? ValueNode.ChildrenOf(node, members, ValueSource.Live, raw.EvaluatedAt, _labels)
+                : [];
+        }
+
+        if (node.IsLiveBoundary)
+        {
+            return _live.TryGetValue(node.LiveBoundaryOf!, out var read) && read.Result is { } owner
+                ? ValueNode.ChildrenOf(new ValueNode(owner, node.Origin, node.LiveBoundaryOf!, ValueSource.Live, read.EvaluatedAt), owner, ValueSource.Live, read.EvaluatedAt, _labels)
+                : [];
+        }
+
+        if (node.Source == ValueSource.Live)
+        {
+            if (!NeedsRead(node))
+            {
+                return ValueNode.ChildrenOf(node, node.Node, ValueSource.Live, node.EvaluatedAt, _labels);
+            }
+
+            if (_live.TryGetValue(node.Expression, out var live) && live.Result is { } result)
+            {
+                return ValueNode.ChildrenOf(node, result, ValueSource.Live, live.EvaluatedAt, _labels);
+            }
+
+            // An intermediate sequence not read yet (unreadable) shows only what was in the response.
+            return node.Node.Children.Count > 0 ? ValueNode.ChildrenOf(node, node.Node, ValueSource.Live, node.EvaluatedAt, _labels) : [];
+        }
+
+        var children = new List<ValueNode>();
+        if (node.Node.Children.Count > 0)
+        {
+            children.AddRange(ValueNode.ChildrenOf(node, node.Node, ValueSource.Recorded, null, _labels));
+        }
+
+        if (HasLiveBoundary(node))
+        {
+            children.Add(ValueNode.LiveBoundary(node, UiText.ValuesLiveBoundary, _live.TryGetValue(node.Expression, out var shown) ? shown.EvaluatedAt : null));
+        }
+
+        return children;
+    }
+
+    // What can be read later is a recorded Object (the reference was captured at the hit). Collapsed groups and reason children have no expression.
+    private static bool HasLiveBoundary(ValueNode node) =>
+        node.Source == ValueSource.Recorded && node.Feedback is null && !node.IsNonPublicGroup && !node.IsExpansionFailure && node.Node.Kind == VariableKind.Object;
+
+    // A recorded value can be opened if there is anything under it (the boundary row is shown even for an ended run, and tells why it cannot be read).
+    // A boundary row and a value read later can be opened if there is a read result, or when it can be read now (Primitive / String / Null have no children).
+    private bool CanExpand(ValueNode node)
+    {
+        if (node.IsSequenceStatus)
+        {
+            return false;
+        }
+
+        if (node.IsRawView)
+        {
+            return node.Node.Sequence is not null
+                ? node.Node.Children.Count > 0
+                : _rawViews.ContainsKey(node.RawViewOf!) || CanInspect;
+        }
+
+        if (node.IsLiveBoundary)
+        {
+            return _live.ContainsKey(node.LiveBoundaryOf!) || CanInspect;
+        }
+
+        if (node.Source == ValueSource.Recorded)
+        {
+            return node.Node.Children.Count > 0 || HasLiveBoundary(node);
+        }
+
+        return node.Node.Children.Count > 0
+            || _live.ContainsKey(node.Expression)
+            || (CanInspect && node.Node.Kind == VariableKind.Object);
+    }
+
+    private string? StatusOf(ValueNode node)
+    {
+        var read = node.IsRawView ? (node.Node.Sequence is null ? _rawViews.GetValueOrDefault(node.RawViewOf!) : null)
+            : node.IsLiveBoundary || NeedsRead(node) ? _live.GetValueOrDefault(InspectTarget(node))
+            : null;
+        return read is { Status: not InspectResponseStatus.Success } failed
+            ? UiText.InspectStatus(failed.Status, failed.ErrorSummary, failed.Compilation)
+            : null;
+    }
+
+    /// <summary>Results of free expressions are added at the end of the tree as live roots. Before the response and on failure, it is a node with only the expression, and the status row shows the reason.</summary>
+    private ValueNode LiveRoot(string expression) =>
+        _live.TryGetValue(expression, out var live) && live.Result is { } result
+            ? new ValueNode(result, ValueOrigin.Inspect, expression, ValueSource.Live, live.EvaluatedAt)
+            : new ValueNode(new VariableNode(expression, string.Empty, string.Empty, VariableKind.Unspecified, []), ValueOrigin.Inspect, expression, ValueSource.Live, null);
+
+    private async Task ToggleAsync(ValueNode node)
+    {
+        if (_expanded.Remove(node.Expression))
+        {
+            // Closing a boundary row discards the read values and the extent (reopening rereads the present value with the default extent).
+            if (node.IsLiveBoundary)
+            {
+                _live.Remove(node.LiveBoundaryOf!);
+                _extents.Remove(node.LiveBoundaryOf!);
+                ForgetUnder(node.LiveBoundaryOf!);
+            }
+
+            return;
+        }
+
+        _expanded.Add(node.Expression);
+        if (node.IsRawView)
+        {
+            // The group of a sequence not enumerated shows the members in the response (does not reread). Otherwise, reads once with `elements` 0.
+            if (node.Node.Sequence is null && !_rawViews.ContainsKey(node.RawViewOf!))
+            {
+                await ReadAsync(node.Expression, node.RawViewOf!, RawViewExtent, result => _rawViews[node.RawViewOf!] = result);
+            }
+
+            return;
+        }
+
+        // Opening a recorded value does not go to read (reads now only when a boundary row is opened).
+        var readsNow = node.IsLiveBoundary || NeedsRead(node);
+        if (readsNow && !_live.ContainsKey(InspectTarget(node)))
+        {
+            await InspectAsync(InspectTarget(node));
+        }
+    }
+
+    /// <summary>"Reread" of a boundary row: discards the read values under it, and rereads the present value with the same extent.</summary>
+    private async Task RereadAsync(ValueNode boundary)
+    {
+        if (!boundary.IsLiveBoundary || !CanInspect || _inFlight.Contains(boundary.LiveBoundaryOf!))
+        {
+            return;
+        }
+
+        _live.Remove(boundary.LiveBoundaryOf!);
+        ForgetUnder(boundary.LiveBoundaryOf!);
+        _expanded.Add(boundary.Expression);
+        await InspectAsync(boundary.LiveBoundaryOf!);
+    }
+
+    /// <summary>
+    /// `Read` of the status row: writes the count in the input to `elements`, and rereads the sequence from the start (values also become the present values). Keeps showing the current children until the response arrives, and closes the rows opened under it.
+    /// </summary>
+    private async Task ReadElementsAsync(ValueNode row)
+    {
+        if (row.SequenceRow is not { } sequence || !CanReadElements(row) || !SequenceElements.TryParse(CountDraftOf(row), out var elements))
+        {
+            return;
+        }
+
+        // For a sequence under a boundary row, the boundary row stays open (its key is under the sequence expression, so it is remembered before discarding and put back).
+        var boundaryKey = ValueNode.LiveBoundaryKey(sequence.Of);
+        var boundaryOpen = _expanded.Contains(boundaryKey);
+        ForgetUnder(sequence.Of);
+        if (boundaryOpen)
+        {
+            _expanded.Add(boundaryKey);
+        }
+
+        _extents[sequence.Of] = new TraceValueExtent(Elements: elements);
+        await InspectAsync(sequence.Of);
+    }
+
+    // Text of the count input: the typed text, or the initial count decided from the response. No input (null) once read up to the limit readable at one time.
+    private string? CountDraftOf(ValueNode row) =>
+        row.SequenceRow is not { } sequence || sequence.IsRecorded || _extents.GetValueOrDefault(sequence.Of)?.Elements >= TraceValueExtent.MaxElements
+            ? null
+            : _countDrafts.TryGetValue(sequence.Of, out var draft)
+                ? draft
+                : SequenceElements.Initial(sequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private bool CanReadElements(ValueNode row) =>
+        row.SequenceRow is { } sequence && CanInspect && !_inFlight.Contains(sequence.Of) && SequenceElements.TryParse(CountDraftOf(row), out _);
+
+    /// <summary>
+    /// Discards what was read under the expression (live values, extents, `Raw view` and count drafts of child expressions, and its own `Raw view` and draft), and closes the rows opened under it.
+    /// This keeps old and new values from mixing in the tree. The caller decides whether to keep its own live value and extent.
+    /// A child expression is parent + `.name` / `[k]`, or `((type)parent)…` with a cast (<see cref="ValueNode.ChildExpression"/>). Keys of groups and status rows start with parent + space.
+    /// </summary>
+    private void ForgetUnder(string owner)
+    {
+        RemoveUnder(_live, owner);
+        RemoveUnder(_extents, owner);
+        RemoveUnder(_rawViews, owner);
+        RemoveUnder(_countDrafts, owner);
+        _rawViews.Remove(owner);
+        _countDrafts.Remove(owner);
+        _expanded.RemoveWhere(key => IsUnder(key, owner));
+    }
+
+    private static void RemoveUnder<T>(Dictionary<string, T> values, string owner) =>
+        values.Keys.Where(key => IsUnder(key, owner)).ToList().ForEach(key => values.Remove(key));
+
+    private static bool IsUnder(string key, string owner) =>
+        key.Length > owner.Length
+        && ((key.StartsWith(owner, StringComparison.Ordinal) && key[owner.Length] is '.' or '[' or ' ')
+            || (key.StartsWith("((", StringComparison.Ordinal) && key.Contains(")" + owner + ")", StringComparison.Ordinal)));
+
+    // Rows that are not values (groups, boundary rows, reason children of an expansion, status rows) and rows that no expression can point to have no expression, so they cannot be selected (not candidates for adding to Watch).
+    private void Select(ValueNode node)
+    {
+        if (node.IsValue)
+        {
+            _selectedExpression = node.Expression;
+        }
+    }
+
+    /// <summary>`Watch` of the Inspect input: adds the written expression to the current set without Inspect (can be added even after the run ended). Clears the input after adding.</summary>
+    private async Task WatchDraftAsync()
+    {
+        var expression = _draftExpression.Trim();
+        if (expression.Length == 0 || !CanPromote)
+        {
+            return;
+        }
+
+        _draftExpression = string.Empty;
+        await PromoteAsync(expression);
+    }
+
+    /// <summary>
+    /// `⋯` and right-click of a value row: opens the operation menu of the value at the clicked point (ObjectOperations owns the items, the request to add as an expression, and the duplicate judgement).
+    /// A row of a current set expression also lists the expression menu, and since the expression text is in this row, `Edit…` edits it in place.
+    /// Copy is always there; adding as an expression only when an intent can be requested (not for Recording or a project without a key).
+    /// </summary>
+    private void OpenValueMenu(VariableTreeView.ValueMenu menu)
+    {
+        if (ShownStatement is not { } shown)
+        {
+            return;
+        }
+
+        var node = menu.Node;
+        var place = Focus.FileIndex is { } fileIndex ? new StatementPlace(shown.RunId, shown.BuildId, fileIndex, shown.File, shown.Line) : null;
+        var statement = string.IsNullOrEmpty(_projectStableKey) ? null : new StatementOperationTarget(_projectStableKey, shown.StatementId, shown.StatementId, place);
+        var target = new ValueOperationTarget(statement, node.Expression, node.Feedback is null ? node.Node.Summary : string.Empty, node.Origin, node.CanWatch, node.IsEditable, TextOf(node), QueriesOf(node));
+        Operations.OpenMenu(target, RequestOrigin.Values, menu.ClientX, menu.ClientY, EditInPlace);
+    }
+
+    /// <summary>Material for `Inspect last 10 elements` and `Inspect count` of a sequence value row. Only for sequence rows whose value was read, while it can be read now (the run is alive).</summary>
+    private SequenceQueries? QueriesOf(ValueNode node) =>
+        CanInspect && node.IsValue && node.Feedback is null && node.Node.Sequence is not null && node.Expression.Length > 0
+            ? new SequenceQueries(
+                SequenceQueryExpressions.Last(node.Expression, node.Node),
+                SequenceQueryExpressions.IsCountUnknown(node.Node) ? SequenceQueryExpressions.Count(node.Expression, node.Node) : null,
+                InspectComposedAsync)
+            : null;
+
+    // The last few are read by copying elements up to that count (a LINQ result has no count, so it is not enumerated unless an extent is written).
+    private static readonly TraceValueExtent LastExtent = new(Elements: SequenceQueryExpressions.LastElements);
+
+    /// <summary>Puts the composed expression into the Inspect input and reads it. The expression stays in the input (the count can be rewritten to reread, and `Watch` can add it).</summary>
+    private async Task InspectComposedAsync(string expression, bool enumerate)
+    {
+        _draftExpression = expression;
+        await SubmitDraftAsync(enumerate ? LastExtent : null);
+        _draftExpression = expression;
+        StateHasChanged();
+    }
+
+    /// <summary>Material for `View text…` of a string value row. If the text is cut, it has the entry for reading the full text only while it can be read now (the run is alive).</summary>
+    private ValueText? TextOf(ValueNode node)
+    {
+        if (node.Node.Kind != VariableKind.String || node.Feedback is not null)
+        {
+            return null;
+        }
+
+        var summary = node.Node.Summary;
+        var originalLength = node.Node.OriginalLength;
+        return new ValueText(
+            summary,
+            originalLength,
+            _view.Header is { IsRunRunning: true } header ? () => ReadFullTextAsync(header, node.Expression, originalLength) : null);
+    }
+
+    /// <summary>Reads the full text with the limit of `chars` (copies neither members nor elements). The read value is only for this dialog, and does not change the values in the tree.</summary>
+    private async Task<ValueTextRead> ReadFullTextAsync(ValuesHeader header, string expression, int? originalLength)
+    {
+        var project = Store.FindRun(header.RunId)?.FindProject(header.BuildId);
+        if (project is null)
+        {
+            return new ValueTextRead(null, originalLength, Clock.GetUtcNow(), UiText.InspectStatus(InspectResponseStatus.ProjectNotFound, string.Empty, null));
+        }
+
+        try
+        {
+            var response = await Requests.InspectAsync(header.RunId, project.BuildId, header.StatementId, expression, FullTextExtent);
+            return response is { Status: InspectResponseStatus.Success, Result: { } result }
+                ? new ValueTextRead(result.Summary, result.OriginalLength, Clock.GetUtcNow(), null)
+                : new ValueTextRead(null, originalLength, Clock.GetUtcNow(), UiText.InspectStatus(response.Status, response.ErrorSummary, response.CompilationResult?.Status));
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Reading the full text failed: Expression={Expression}, StatementId={StatementId}", expression, header.StatementId);
+            return new ValueTextRead(null, originalLength, Clock.GetUtcNow(), UiText.InspectStatus(InspectResponseStatus.Error, ex.Message, null));
+        }
+    }
+
+    // Extent mark: an expression of that statement in the current set whose extent is not the default. The mark tells the intent (the record does not have which extent a recorded hit was captured with).
+    private string? ExtentMarkOf(ValueNode node) =>
+        node.IsEditable && node.Origin == ValueOrigin.WatchExpression
+        && _currentRow?.Trace?.WatchExpressions.FirstOrDefault(watchExpression => watchExpression.Expression == node.Expression) is { HasDefaultExtent: false } extended
+            ? UiText.WatchExpressionExtentTooltip(extended)
+            : null;
+
+    // The statement the root rows belong to: the statement of the hit in the heading, or a statement not passed yet.
+    private ValuesStatement? ShownStatement => _view.Header is { } header
+        ? new ValuesStatement(header.RunId, header.BuildId, header.StatementId, header.File, header.Line)
+        : _view.NotHit;
+
+    // `Edit…` in the menu: if the expression is still shown in the tree, starts editing in the name input.
+    private bool EditInPlace(OperationTarget target, OperationKind kind)
+    {
+        if (target is not ExpressionOperationTarget expression || !_view.Roots.Any(node => node.IsEditable && node.Expression == expression.Expression))
+        {
+            return false;
+        }
+
+        _editingExpression = expression.Expression;
+        _editDraft = expression.Expression;
+        StateHasChanged();
+        return true;
+    }
+
+    private void StartEdit(ValueNode node)
+    {
+        _editingExpression = node.Expression;
+        _editDraft = node.Expression;
+    }
+
+    private void CancelEdit()
+    {
+        _editingExpression = null;
+        _editDraft = string.Empty;
+    }
+
+    /// <summary>Replaces with the edited expression (keeps its position in the order). Cancels if empty or unchanged. Also called by leaving the input after Enter, so does nothing if not editing.</summary>
+    private async Task CommitEditAsync(ValueNode node)
+    {
+        if (_editingExpression != node.Expression)
+        {
+            return;
+        }
+
+        var replacement = _editDraft.Trim();
+        CancelEdit();
+        if (replacement.Length == 0 || string.Equals(replacement, node.Expression, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await EditCurrentSetRowAsync(node.Expression, row => RowEdits.ReplaceExpression(row, node.Expression, replacement));
+    }
+
+    /// <summary>Rewrites the row of the focused statement in the current set. Acceptance comes back around as a fact, so the display does not anticipate it.</summary>
+    private async Task EditCurrentSetRowAsync(string expression, Func<ObservationSetRow?, ObservationSetRow?> edit)
+    {
+        if (ShownStatement is not { } shown || !CanPromote)
+        {
+            return;
+        }
+
+        _watchAddPending = true;
+        Problems.Clear(RequestOrigin.Values);
+        try
+        {
+            await Requests.UpdateObservationSetRowAsync(Store.ObservationConfiguration.Snapshot.Accepted.CurrentSetId, _projectStableKey, shown.StatementId, edit);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Watch expression edit failed: Expression={Expression}, StatementId={StatementId}", expression, shown.StatementId);
+            Problems.Report(RequestOrigin.Values, RequestProblem.RequestFailed);
+        }
+        finally
+        {
+            _watchAddPending = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Adds the expression in the input to the row of the focused statement in the destination set. Creates the row together if there is none (one operation). Acceptance comes back around as a fact, so the display does not anticipate it.</summary>
+    private async Task PromoteAsync(string expression)
+    {
+        if (_view.Header is not { } header || !CanPromote)
+        {
+            return;
+        }
+
+        _watchAddPending = true;
+        Problems.Clear(RequestOrigin.Values);
+        try
+        {
+            var statementId = header.StatementId;
+            var key = _projectStableKey;
+            // The destination is the current set. Read only once before the request (even if the current set changes while waiting, the duplicate judgement and the destination stay consistent).
+            var setId = Store.ObservationConfiguration.Snapshot.Accepted.CurrentSetId;
+            if (WatchExpressionPromotion.IsDuplicate(expression, Store.ObservationConfiguration.Snapshot.Accepted.TryGetSet(setId)?.FindRow(key, statementId)))
+            {
+                Problems.Report(RequestOrigin.Values, RequestProblem.WatchExpressionDuplicate);
+            }
+            else
+            {
+                await Requests.UpdateObservationSetRowAsync(setId, key, statementId, row => RowEdits.AddExpression(row, key, statementId, expression));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Watch expression promotion failed: Expression={Expression}, StatementId={StatementId}", expression, header.StatementId);
+            Problems.Report(RequestOrigin.Values, RequestProblem.RequestFailed);
+        }
+        finally
+        {
+            _watchAddPending = false;
+            StateHasChanged();
+        }
+    }
+
+    private Task SubmitDraftAsync() => SubmitDraftAsync(null);
+
+    /// <param name="extent">Extent for reading this expression. null is the default.</param>
+    private async Task SubmitDraftAsync(TraceValueExtent? extent)
+    {
+        var expression = _draftExpression.Trim();
+        if (expression.Length == 0 || !CanInspect)
+        {
+            return;
+        }
+
+        _draftExpression = string.Empty;
+        if (!_freeExpressions.Contains(expression))
+        {
+            _freeExpressions.Add(expression);
+        }
+
+        // Resending the same expression evaluates it again with the default extent (the previous result and what was read under it are discarded).
+        _live.Remove(expression);
+        _extents.Remove(expression);
+        if (extent is not null)
+        {
+            _extents[expression] = extent;
+        }
+
+        ForgetUnder(expression);
+        _expanded.Add(expression);
+        _selectedExpression = expression;
+        await InspectAsync(expression);
+    }
+
+    /// <summary>Reads the expression with its extent (written by `Read` of the status row. The default if none), and makes it the live value in the tree.</summary>
+    private Task InspectAsync(string expression) =>
+        ReadAsync(expression, expression, _extents.GetValueOrDefault(expression), result => _live[expression] = result);
+
+    /// <summary>Sends one Inspect. Does not send another while the same key is in flight. The response is accepted only as that of the statement at the time of sending.</summary>
+    /// <param name="key">Key of the in-flight mark (the expression for a row read later, the group key for `Raw view`).</param>
+    /// <param name="keep">Puts the response (and failure) where it is held.</param>
+    private async Task ReadAsync(string key, string expression, TraceValueExtent? extent, Action<LiveResult> keep)
+    {
+        if (_view.Header is not { IsRunRunning: true } header || !_inFlight.Add(key))
+        {
+            return;
+        }
+
+        var project = Store.FindRun(header.RunId)?.FindProject(header.BuildId);
+        if (project is null)
+        {
+            // The same live run has no project of this build (e.g. the build at the time of the Recording is no longer loaded). Does not leave it empty after expanding.
+            _inFlight.Remove(key);
+            keep(new LiveResult(InspectResponseStatus.ProjectNotFound, Clock.GetUtcNow(), null, string.Empty, null));
+            return;
+        }
+
+        var generation = _generation;
+        try
+        {
+            var response = await Requests.InspectAsync(header.RunId, project.BuildId, header.StatementId, expression, extent);
+            if (generation == _generation)
+            {
+                keep(new LiveResult(response.Status, Clock.GetUtcNow(), response.Result, response.ErrorSummary, response.CompilationResult?.Status, response.ElapsedMicros));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Inspect failed: Expression={Expression}, StatementId={StatementId}", expression, header.StatementId);
+            if (generation == _generation)
+            {
+                keep(new LiveResult(InspectResponseStatus.Error, Clock.GetUtcNow(), null, ex.Message, null));
+            }
+        }
+        finally
+        {
+            _inFlight.Remove(key);
+            StateHasChanged();
+        }
+    }
+}

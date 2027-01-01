@@ -1,0 +1,300 @@
+@* The dialog for choosing the target of a `Screenshot` (with a backdrop, because it is a choice from a list. coding-standards-ui.md「ダイアログとポップアップ」). Draws from parameters only, and knows neither the store nor the Focus.
+   Choose → see → decide: a kind, a row of the window list, or Enter on the title fragment changes the "candidate", and each time one shot of the candidate is taken for the preview.
+   The last kind, `none`, captures nothing: choosing it takes no preview, and `Use` removes the existing `Screenshot` (OnRemove).
+   `Use` decides (so does double-click on a window row). Esc and a click on the backdrop close without requesting (ui/observation-settings.md「Observation Sets」). *@
+@implements IDisposable
+@using RealtimeDebugger.Observation.Domain.Models.Screenshots
+@using RealtimeDebugger.Observation.Public.Screenshots
+
+<div class="screenshot-dialog-frame">
+<ModalFrame Label="@Texts.Title" OnDismiss="OnDismiss" FocusCard="false" data-screenshot-dialog>
+    <div class="screenshot-dialog">
+        <div class="screenshot-dialog-heading" data-screenshot-dialog-heading>
+            <Icon Name="IconName.Camera" />
+            <span>@Heading</span>
+        </div>
+        <div class="screenshot-dialog-body">
+            <div class="screenshot-dialog-choices">
+                <div class="screenshot-dialog-kinds">
+                    @foreach (var kind in Kinds)
+                    {
+                        <div class="screenshot-dialog-kind"
+                             data-screenshot-target-option="@KindName(kind)"
+                             data-selected="@(kind == _kind ? "true" : "false")"
+                             @onclick="() => ChooseKind(kind)">
+                            <span class="screenshot-dialog-kind-name">@KindName(kind)</span>
+                            <span class="screenshot-dialog-kind-description">@(kind is { } target ? Texts.KindDescription(target) : Texts.NoneDescription)</span>
+                        </div>
+                    }
+                </div>
+                @if (_kind == ScreenshotTargetKind.Window)
+                {
+                    <div class="screenshot-dialog-window">
+                        <TextInput @ref="_titleInput"
+                                   data-screenshot-window-input
+                                   Value="@_title"
+                                   ValueChanged="title => _title = title ?? string.Empty"
+                                   OnKeyDown="TitleKeyDown"
+                                   placeholder="@Texts.TitlePlaceholder"
+                                   title="@Texts.TitleTooltip" />
+                        @if (ProcessName is { Length: > 0 } processName)
+                        {
+                            <span class="screenshot-dialog-process" data-screenshot-process>@Texts.ProcessNote(processName)</span>
+                        }
+                    </div>
+                    <div class="screenshot-dialog-windows" data-window-count="@Windows.Count">
+                        @if (MatchingWindows.Count == 0)
+                        {
+                            <EmptyState Message="@Texts.NoWindows" />
+                        }
+                        @foreach (var window in MatchingWindows)
+                        {
+                            <div class="screenshot-dialog-window-choice"
+                                 data-screenshot-window-choice="@window.Title"
+                                 data-current="@(IsCurrent(window) ? "true" : null)"
+                                 data-selected="@(IsCandidate(window) ? "true" : "false")"
+                                 title="@($"{window.Title}\n{window.ProcessName} ({window.ProcessId})")"
+                                 @onclick="() => Choose(WindowDraft(window))"
+                                 @ondblclick="() => ApplyAsync(WindowDraft(window))">
+                                <span class="screenshot-dialog-current" title="@(IsCurrent(window) ? Texts.CurrentTooltip : null)">@(IsCurrent(window) ? "●" : null)</span>
+                                <span class="screenshot-dialog-window-title">@window.Title</span>
+                                <span class="screenshot-dialog-window-process">@window.ProcessName</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @* Preview: the picture taken of the candidate and the title of the resolved window. When it cannot be captured, the reason as text. *@
+            <div class="screenshot-dialog-preview" data-screenshot-preview="@PreviewState">
+                @if (_previewing)
+                {
+                    <PendingMark />
+                }
+                else if (_preview is { Status: ScreenshotPreviewStatus.Captured } captured)
+                {
+                    <img class="screenshot-dialog-preview-image" src="@ImageSource(captured)" alt="@captured.TargetTitle" />
+                }
+                else
+                {
+                    <span class="screenshot-dialog-preview-text">@PreviewText</span>
+                }
+                @if (!_previewing && _preview?.TargetTitle is { } title)
+                {
+                    <span class="screenshot-dialog-preview-title" data-screenshot-preview-title>@title</span>
+                }
+            </div>
+        </div>
+        <div class="screenshot-dialog-actions">
+            <ToolButton data-screenshot-use
+                        title="@(_kind is null ? Texts.NoneUseTooltip : Texts.UseTooltip)"
+                        disabled="@(_kind is not null && _candidate is null)"
+                        OnClick="UseAsync">
+                @Texts.UseLabel
+            </ToolButton>
+        </div>
+    </div>
+</ModalFrame>
+</div>
+
+@code {
+    // The last null means "do not capture" (`none`). Not a kind of capture target, so it is not added to ScreenshotTargetKind but held as a choice within the dialog.
+    private static readonly ScreenshotTargetKind?[] Kinds =
+        [ScreenshotTargetKind.Process, ScreenshotTargetKind.Window, ScreenshotTargetKind.Desktop, null];
+
+    private const string NoneName = "none";
+
+    private ScreenshotTargetKind? _kind;
+    private string _title = string.Empty;
+    private TextInput? _titleInput;
+    private bool _focusTitle;
+
+    // The candidate (what is requested once decided) and its picture. When the candidate changes, the previous capture is canceled, and an old picture arriving late is discarded by number.
+    private ScreenshotTargetDraft? _candidate;
+    private ScreenshotPreview? _preview;
+    private bool _noProcess;
+    private bool _previewing;
+    private int _previewSequence;
+    private CancellationTokenSource? _previewCancel;
+
+    /// <summary>The line at the top (which project is captured, in which set).</summary>
+    [Parameter, EditorRequired]
+    public string Heading { get; set; } = string.Empty;
+
+    /// <summary>The current kind (that of the `Screenshot` when editing, `process` when adding).</summary>
+    [Parameter]
+    public ScreenshotTargetKind Target { get; set; }
+
+    /// <summary>The current title fragment (only for `window`).</summary>
+    [Parameter]
+    public string? TitleContains { get; set; }
+
+    /// <summary>The current process name (only for `window`. Carried over even when a typed title fragment is committed).</summary>
+    [Parameter]
+    public string? ProcessName { get; set; }
+
+    /// <summary>The windows that exist now (the parent rereads them when opening the dialog).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TopLevelWindow> Windows { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public ScreenshotDialogTexts Texts { get; set; } = default!;
+
+    /// <summary>Takes one shot of the candidate. A null answer = there is nothing determined to capture (for `process`, the focused run has no process of that project).</summary>
+    [Parameter, EditorRequired]
+    public Func<ScreenshotTargetDraft, CancellationToken, Task<ScreenshotPreview?>> Preview { get; set; } = default!;
+
+    /// <summary>Request with this target (the parent makes the request and closes the dialog when accepted).</summary>
+    [Parameter]
+    public EventCallback<ScreenshotTargetDraft> OnApply { get; set; }
+
+    /// <summary>`Use` with `none` (do not capture) chosen: removes the existing `Screenshot` (closing without a request when there is none is decided by the parent).</summary>
+    [Parameter]
+    public EventCallback OnRemove { get; set; }
+
+    /// <summary>Closes without requesting (Esc, click on the backdrop).</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _kind = Target;
+        _title = Target == ScreenshotTargetKind.Window ? TitleContains ?? string.Empty : string.Empty;
+        _focusTitle = _kind == ScreenshotTargetKind.Window;
+        // Shows "this is what is captured now" as soon as it opens.
+        Choose(Target == ScreenshotTargetKind.Window ? CurrentWindowDraft : new ScreenshotTargetDraft(Target, null));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // When choosing a window, keyboard focus goes to the title input so typing can start at once. Otherwise the frame of the dialog has no keyboard focus, so Esc bubbles up from the input or the clicked row.
+        if (_focusTitle && _titleInput is not null)
+        {
+            _focusTitle = false;
+            await _titleInput.FocusAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _previewSequence++;
+        _previewCancel?.Cancel();
+        _previewCancel?.Dispose();
+        _previewCancel = null;
+    }
+
+    // The current `window` selector (null if there is none).
+    private ScreenshotTargetDraft? CurrentWindowDraft =>
+        Target == ScreenshotTargetKind.Window && WindowSelector.IsValidTitleContains(TitleContains)
+            ? new ScreenshotTargetDraft(ScreenshotTargetKind.Window, TitleContains, ProcessName)
+            : null;
+
+    // The window list is filtered by the typed title fragment (matching is the same as WindowSelector: case-insensitive partial match).
+    private IReadOnlyList<TopLevelWindow> MatchingWindows => _title.Trim().Length == 0
+        ? Windows
+        : [.. Windows.Where(window => window.Title.Contains(_title.Trim(), StringComparison.OrdinalIgnoreCase))];
+
+    // A window matching the current selector (the `window` selector at the time of opening).
+    private bool IsCurrent(TopLevelWindow window) =>
+        CurrentWindowDraft is not null && new WindowSelector(TitleContains!, ProcessName).Matches(window.Title, window.ProcessName);
+
+    private bool IsCandidate(TopLevelWindow window) => _candidate == WindowDraft(window);
+
+    private static ScreenshotTargetDraft WindowDraft(TopLevelWindow window) => new(ScreenshotTargetKind.Window, window.Title, window.ProcessName);
+
+    private static string KindName(ScreenshotTargetKind? kind) => kind is { } target ? ScreenshotTargetNames.Of(target) : NoneName;
+
+    private string PreviewState => _candidate is null ? "none"
+        : _previewing ? "pending"
+        : _noProcess ? "noProcess"
+        : _preview is { } preview ? DataValue.Of(preview.Status) : "none";
+
+    private string PreviewText => _kind is null ? Texts.NonePreview
+        : _candidate is null ? Texts.PickWindow
+        : _noProcess ? Texts.NoProcess
+        : _preview is { } preview ? Texts.PreviewStatus(preview.Status) : string.Empty;
+
+    private static string ImageSource(ScreenshotPreview preview) => $"data:image/jpeg;base64,{Convert.ToBase64String(preview.Jpeg.Span)}";
+
+    private void ChooseKind(ScreenshotTargetKind? kind)
+    {
+        _kind = kind;
+        if (kind is not { } target)
+        {
+            // While not capturing, there is no candidate and no preview is taken (one being taken is canceled).
+            Choose(null);
+            return;
+        }
+
+        if (target != ScreenshotTargetKind.Window)
+        {
+            Choose(new ScreenshotTargetDraft(target, null));
+            return;
+        }
+
+        // On moving to `window`, use the current selector if there is one; otherwise no candidate until a window is chosen.
+        _focusTitle = true;
+        Choose(CurrentWindowDraft);
+    }
+
+    // Enter makes the title fragment the candidate (leaving the input has no effect: clicking a row of the list leaves the input first). The current process name is carried over.
+    private void TitleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && WindowSelector.IsValidTitleContains(_title))
+        {
+            Choose(new ScreenshotTargetDraft(ScreenshotTargetKind.Window, _title.Trim(), ProcessName));
+        }
+    }
+
+    /// <summary>Changes the candidate and captures again. Does nothing if the same candidate is chosen again.</summary>
+    private void Choose(ScreenshotTargetDraft? candidate)
+    {
+        if (candidate is not null && candidate == _candidate)
+        {
+            return;
+        }
+
+        _candidate = candidate;
+        _preview = null;
+        _noProcess = false;
+        _previewCancel?.Cancel();
+        _previewCancel?.Dispose();
+        _previewCancel = null;
+        _previewSequence++;
+        _previewing = candidate is not null;
+        if (candidate is not null)
+        {
+            _previewCancel = new CancellationTokenSource();
+            _ = TakePreviewAsync(candidate, _previewSequence, _previewCancel.Token);
+        }
+    }
+
+    private async Task TakePreviewAsync(ScreenshotTargetDraft candidate, int sequence, CancellationToken cancellationToken)
+    {
+        ScreenshotPreview? preview;
+        try
+        {
+            preview = await Preview(candidate, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (sequence != _previewSequence)
+        {
+            return;
+        }
+
+        _preview = preview;
+        _noProcess = preview is null;
+        _previewing = false;
+        StateHasChanged();
+    }
+
+    private Task UseAsync() =>
+        _kind is null ? OnRemove.InvokeAsync()
+        : _candidate is { } candidate ? ApplyAsync(candidate)
+        : Task.CompletedTask;
+
+    private Task ApplyAsync(ScreenshotTargetDraft draft) => OnApply.InvokeAsync(draft);
+}

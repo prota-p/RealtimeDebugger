@@ -1,0 +1,17 @@
+/* Appearance of the heat bar. Strength is received through --heat-edge (the caller passes it pointing to a token), and length through --hit-ratio (%). */
+
+.heat-bar {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 36px;
+    height: calc(var(--row-height) - 8px);
+    background-color: var(--bg-group);
+    vertical-align: middle;
+}
+
+.heat-bar-fill {
+    display: block;
+    width: var(--hit-ratio, 0%);
+    height: 100%;
+    background-color: var(--heat-edge, transparent);
+}

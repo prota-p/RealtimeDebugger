@@ -1,0 +1,32 @@
+/* Appearance of the round badge. The background color is chosen by kind (for the use of semantic colors, see coding-standards-ui.md「テーマ」). */
+
+.badge {
+    padding: 0 var(--space-2);
+    border-radius: 8px;
+    color: var(--bg);
+    font-family: var(--font-ui);
+    font-size: calc(var(--ui-font-size) - 2px);
+    line-height: 1.4;
+}
+
+.badge[data-badge="waited"] {
+    background-color: var(--waitpoint);
+}
+
+/* The count of problems is the same `!` as for an item's problem + the number (no filled background). */
+.badge[data-badge="unbound"] {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    color: var(--warning);
+    font-weight: 600;
+}
+
+.badge[data-badge="terminated"] {
+    background-color: var(--fg-muted);
+}
+
+.badge[data-badge="new"] {
+    background-color: var(--accent);
+    color: var(--capturing-fg);
+}

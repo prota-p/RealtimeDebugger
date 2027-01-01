@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as the documents say, or the debugger shows something wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. A vulnerability does not go here: use the Security tab (see SECURITY.md).
+        Screenshots of the debugger and files under `.rtd/` contain values from your program. Check them before attaching.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Code that reproduces it
+      description: A small program (or a link to a repository or gist) and the steps, including where you placed a Tracepoint or WaitPoint. A report without this usually cannot be investigated.
+      render: csharp
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RealtimeDebugger version
+      description: The package version (for example 0.1.0-alpha.1) or the commit.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, .NET SDK version and target framework of your program, Unity version and scripting backend if any, and the browser.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages and logs
+      description: Build output of the instrumentation, the debugger's console, or what the screen showed. Remove secrets first.
+      render: text
+    validations:
+      required: false

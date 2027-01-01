@@ -1,0 +1,320 @@
+/* Rows of the Trace Log. Equal height (--row-height), and the kind is data-row-kind. Colors go through tokens. */
+
+.trace-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding-right: var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--fg);
+}
+
+.trace-row[data-row-kind="hit"],
+.trace-row[data-row-kind="waitStart"],
+.trace-row[data-row-kind="waitEnd"],
+.trace-row[data-row-kind="fold"] {
+    cursor: pointer;
+}
+
+/* Age mark at the left end (how old, from the tick of the Focus. Stronger when newer). The width of the mark is always reserved, to align the heads of rows. */
+.trace-fresh {
+    flex: 0 0 auto;
+    align-self: stretch;
+    width: 3px;
+}
+
+/* Columns. The pane decides widths in one place so that they align with the headers (data-column). The content shows an ellipsis where it is cut. */
+.trace-cell {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* Supplementary columns (Time, Tick, Thread, Project, Method, #) have dimmed text, cut from the end. */
+.trace-cell:not([data-column="place"]):not([data-column="values"]) {
+    display: block;
+    text-overflow: ellipsis;
+    color: var(--fg-muted);
+}
+
+/* Place: tree indentation is only within this column. A thin vertical rule is drawn per level. */
+.trace-cell-place {
+    padding-left: calc(var(--indent, 0) * var(--trace-indent));
+    background-image: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px var(--trace-indent));
+    background-position: calc(var(--trace-indent) / 2) 0;
+    background-size: calc(var(--indent, 0) * var(--trace-indent)) 100%;
+    background-repeat: no-repeat;
+}
+
+
+
+.trace-row[data-fresh="0"] .trace-fresh { background-color: var(--heat-edge-10); }
+.trace-row[data-fresh="1"] .trace-fresh { background-color: var(--heat-edge-9); }
+.trace-row[data-fresh="2"] .trace-fresh { background-color: var(--heat-edge-8); }
+.trace-row[data-fresh="3"] .trace-fresh { background-color: var(--heat-edge-7); }
+.trace-row[data-fresh="4"] .trace-fresh { background-color: var(--heat-edge-6); }
+.trace-row[data-fresh="5"] .trace-fresh { background-color: var(--heat-edge-5); }
+.trace-row[data-fresh="6"] .trace-fresh { background-color: var(--heat-edge-4); }
+.trace-row[data-fresh="7"] .trace-fresh { background-color: var(--heat-edge-3); }
+.trace-row[data-fresh="8"] .trace-fresh { background-color: var(--heat-edge-2); }
+.trace-row[data-fresh="9"] .trace-fresh { background-color: var(--heat-edge-1); }
+
+/* Trace events after the tick of the Focus. Shown because a click moves forward, but gray because they are not "now" yet. */
+.trace-row[data-after-focus="true"],
+.trace-row[data-after-focus="true"] .trace-location,
+.trace-row[data-after-focus="true"] .trace-value *,
+.trace-row[data-after-focus="true"] .trace-value[data-origin] .value-name,
+.trace-row[data-after-focus="true"] .trace-node-label {
+    color: var(--fg-muted);
+}
+
+.trace-node-label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg);
+}
+
+/* The node name is heavier than the hit rows inside (both methods and iterations). */
+.trace-row[data-row-kind="methodNode"] .trace-node-label,
+.trace-row[data-row-kind="iterationNode"] .trace-node-label {
+    font-weight: 600;
+}
+
+/* Kind mark of the node. In the same column as the hit / wait marks. */
+.trace-node-kind {
+    display: flex;
+    flex: 0 0 auto;
+    margin-right: 2px;
+    color: var(--fg);
+}
+
+/* The mark is as wide as one indent level (a child's mark appears below its parent's, one to the right). */
+.trace-node-kind ::deep .icon {
+    width: var(--trace-indent);
+    height: var(--trace-indent);
+}
+
+
+.trace-node-mark {
+    display: flex;
+    flex: 0 0 auto;
+    color: var(--warning);
+}
+
+/* The project a node claims (when there is no Project column). Dimmed after the name, and shrinks first when narrow. */
+.trace-project {
+    flex: 0 10000 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+}
+
+/* The place of the same statement as the previous row (time order) is dimmed, not omitted. */
+.trace-row[data-same-place="true"] .trace-location {
+    color: var(--fg-muted);
+}
+
+.trace-fold {
+    color: var(--fg-muted);
+}
+
+.trace-row[data-row-kind="hit"]:hover,
+.trace-row[data-row-kind="waitStart"]:hover,
+.trace-row[data-row-kind="waitEnd"]:hover {
+    background-color: var(--bg-hover);
+}
+
+/* Selected row (background) = the row of the focused hit or node. Cursor row (bar at the left edge) = "now here" (the last trace event up to the tick being drawn). */
+.trace-row[data-selected="true"] {
+    background: var(--selection);
+    color: var(--fg);
+}
+
+.trace-row[data-cursor="true"] {
+    box-shadow: inset 2px 0 0 var(--accent);
+    color: var(--fg);
+}
+
+.trace-row[data-row-kind="headNotice"] {
+    padding-left: var(--space-2);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.trace-count::before {
+    content: "· ";
+}
+
+/* Blank for aligning the following columns of a row without an expand button to hit rows. */
+.trace-expand {
+    flex: 0 0 auto;
+    width: var(--row-height);
+}
+
+/* The place part is a click target separate from the row (selects only the place). An underline on hover shows that its click target differs from the rest of the row.
+   file name:line does not shrink, and the method takes what fits (dimmed, cut from the end). */
+.trace-place {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 1ch;
+    min-width: 0;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.trace-method {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg-muted);
+}
+
+.trace-place:hover .trace-location {
+    text-decoration: underline;
+}
+
+.trace-location {
+    flex: 0 0 auto;
+    color: var(--fg);
+}
+
+/* The values are the one thing that shrinks within the row. Laid out as inline text, not flex, to show an ellipsis (…) where it is cut. */
+.trace-values {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Mark at the head of the expression group. Placed within inline text, so it is aligned to the middle of the text with a gap before the name. */
+.trace-values ::deep .obs-mark {
+    margin-right: var(--space-1);
+    vertical-align: middle;
+}
+
+/* Name, `=` and value are separated by color, with the value brightest (coding-standards-ui.md「値の色」. The same in Values and at the right of Code lines). Only names of expressions written by a person have --tracepoint. */
+.trace-value[data-origin="watch-expression"] .value-name {
+    color: var(--tracepoint);
+}
+
+/* A hit that passed but has no expressions. Told by dimming + italics + text, not relying on color alone (the same as at the right of Code lines). */
+.trace-no-watch {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-style: italic;
+}
+
+/* A click opens the popover for choosing expressions (only when an intent can be requested). */
+.trace-no-watch-pickable {
+    cursor: pointer;
+}
+
+.value-eq,
+.value-sep {
+    color: var(--fg-muted);
+}
+
+.value-text {
+    color: var(--fg);
+}
+
+.trace-value[data-eval-status]:not([data-eval-status="ok"]) .value-text {
+    color: var(--warning);
+}
+
+/* A row in the value tree of an expanded hit. The head is the place of the open / close chevron (reserved also for values without children). */
+.trace-variable {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-left: calc(var(--row-height) + var(--depth) * var(--trace-indent) * 2);
+}
+
+.trace-var-name {
+    color: var(--fg);
+}
+
+.trace-var-type {
+    color: var(--fg-muted);
+}
+
+.trace-var-summary {
+    color: var(--tracepoint);
+}
+
+/* Headline values of a collapsed method node. The line number at the head (`L46:`) is dimmed, and the values are the same as in hit rows. */
+.trace-headline {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.trace-headline-line {
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+}
+
+/* Status row of a recorded sequence. Not a value row, so it is subdued like the status rows in Values. */
+.trace-var-status {
+    color: var(--fg-muted);
+    font-style: italic;
+}
+
+/* The Locals group row. The same subdued uppercase label as the group headings in Values. */
+.trace-variable[data-var-group="locals"] {
+    flex: 1 1 auto;
+    cursor: pointer;
+}
+
+.trace-var-group {
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    text-transform: uppercase;
+}
+
+.trace-variable:not([data-eval-status="ok"]):not([data-var-group]) .trace-var-summary {
+    color: var(--warning);
+}
+
+.trace-wait {
+    color: var(--waitpoint);
+}
+
+.trace-lost {
+    color: var(--lost);
+}
+
+/* A switch of the current set divides the list (the background of a group head). Runs mark → text → time in one line. */
+.trace-row[data-row-kind="setSwitch"] {
+    padding-left: var(--space-2);
+    border-top: 1px solid var(--border);
+    background-color: var(--bg-group);
+    color: var(--fg-muted);
+}
+
+.trace-set-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.trace-set-switch-time::before {
+    content: "· ";
+}

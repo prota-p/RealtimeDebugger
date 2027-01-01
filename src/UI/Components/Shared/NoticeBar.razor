@@ -1,0 +1,40 @@
+@* One-line notice bar at the top of a pane (ui/problems.md「問題の表示」 rule 3). State kinds and Notices have the same form; meaning goes in data-notice (the kind. camelCase, same as JSON), and the parent passes texts from IUiText.
+   With several valid Notices for the same destination, the latest one + the count of the rest, with all of them in the hover (title). *@
+
+<div class="notice-bar" data-notice="@Kind" data-notice-others="@(Others > 0 ? Others : null)" title="@Title">
+    <StateOverlay />
+    <span class="notice-bar-text">@Text</span>
+    @if (Others > 0)
+    {
+        <span class="notice-bar-others">@OthersText</span>
+    }
+    @if (Actions is not null)
+    {
+        <span class="notice-bar-actions">@Actions</span>
+    }
+</div>
+
+@code {
+    /// <summary>Kind of the notice bar (the value of `data-notice`. For the set of values, see ui/problems.md「`data-*` の語彙」).</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>How many valid Notices there are for the same destination besides the latest one.</summary>
+    [Parameter]
+    public int Others { get; set; }
+
+    /// <summary>Display of the count of the rest (prose, so the parent passes it).</summary>
+    [Parameter]
+    public string? OthersText { get; set; }
+
+    /// <summary>Hover text (all items, diagnostic data).</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>Operation placed at the end of the bar (the one step that fixes the reason. Not shown if absent).</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+}

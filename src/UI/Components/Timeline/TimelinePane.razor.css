@@ -1,0 +1,131 @@
+/* Container of the timeline, and the appearance of the SVG elements (bars, ruler, markers, boundaries, cursor). TimelinePane owns coordinates and counts; here only colors and line styles are decided.
+   SVG coordinates are px as they are (no scaling), so lines are written with plain stroke-width. */
+
+.timeline {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    align-items: stretch;
+    background: var(--bg);
+    container: timeline / size;
+}
+
+/* At a height that cannot fit everything, hide from the lower track (Plugin Track). The time axis never scrolls vertically. */
+@container timeline (max-height: 139px) {
+    .timeline ::deep .screenshot-track {
+        display: none;
+    }
+}
+
+.timeline-plot {
+    display: block;
+}
+
+.timeline-activity rect {
+    fill: var(--fg-muted);
+}
+
+.timeline-hits rect {
+    fill: var(--accent);
+}
+
+.timeline-ruler line {
+    stroke: var(--border-strong);
+    stroke-width: 1;
+}
+
+.timeline-ruler text {
+    fill: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.timeline-marker {
+    stroke-width: 1;
+}
+
+.timeline-marker[data-marker="waitStart"],
+.timeline-marker[data-marker="waitEnd"] {
+    stroke: var(--waitpoint);
+}
+
+.timeline-marker[data-marker="setSwitch"] {
+    stroke: var(--accent);
+    stroke-dasharray: 2 2;
+}
+
+.timeline-marker[data-marker="freeze"] {
+    stroke: var(--warning);
+}
+
+.timeline-marker[data-marker="runStart"],
+.timeline-marker[data-marker="runEnd"] {
+    stroke: var(--border-strong);
+}
+
+.timeline-loss {
+    fill: var(--lost);
+    opacity: 0.25;
+}
+
+.timeline-boundary {
+    stroke: var(--border-strong);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+}
+
+/* The span of the node of the Focus (strip in the lower track), and the hit of the Focus (dot on the cursor). */
+.timeline-focus-node {
+    fill: var(--selection);
+    stroke: var(--selection-outline);
+    stroke-width: 1;
+}
+
+.timeline-focus-hit {
+    fill: var(--accent);
+    stroke: var(--bg);
+    stroke-width: 1;
+}
+
+.timeline-cursor {
+    stroke: var(--fg);
+    stroke-width: 1;
+}
+
+.timeline-end-plot {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+/* The click catcher is the one at the front. Hit testing works even when transparent (it does not with fill: none). */
+.timeline-click {
+    fill: transparent;
+}
+
+/* Clickable in a Recording, and in LIVE of a running run (pins to that tick). Not clickable in LIVE of an ended run, because the window is unreadable. */
+.timeline[data-seekable="true"] .timeline-click {
+    cursor: pointer;
+}
+
+/* While pinned, the cursor has the accent color (the same color as the position in time in the toolbar). */
+.timeline[data-time-position="pinned"] .timeline-cursor {
+    stroke: var(--accent);
+    stroke-width: 2;
+}
+
+/* `Latest` at the right end. Outside the scroll container. */
+.timeline-side {
+    display: flex;
+    flex: 0 0 auto;
+    border-left: 1px solid var(--border);
+}
+
+/* The whole strip is a button (no need to aim at small text). The text is at the top, to indicate that it is at the end of the time axis. */
+.timeline-side ::deep [data-timeline-action="latest"] {
+    display: flex;
+    align-items: flex-start;
+    height: 100%;
+    padding-top: var(--space-1);
+    border-radius: 0;
+}

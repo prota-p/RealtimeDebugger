@@ -1,0 +1,98 @@
+@* The heading of the observation sets pane (the one current set): set mark, name (an in-place input), `▾` (opens the list for changing the current set), note of the set, number of rows and number of rows not in effect, `⋯`.
+   Rows not in effect are folded into a count badge (the same form as the `▾` list. coding-standards-ui.md「粒度と種類のアイコン」). Waiting for the reply to a request overlays the spinning mark on the set mark.
+   The heading is a set target, and right-click and `⋯` open the operation menu of the set (ObjectOperations owns the items and execution). Right-click inside the name input stays the browser's.
+   Draws from parameters only, and knows neither the store nor the Focus. Commit and opening the list are returned to the parent. *@
+
+<div class="set-heading"
+     data-config-row
+     data-config-kind="set"
+     data-op-target="set"
+     data-set-id="@Heading.SetId"
+     data-problems="@Heading.Problems"
+     data-pending="@(IsPending ? "true" : null)"
+     title="@Text.CurrentSetTooltip"
+     @oncontextmenu="args => OnMenu.InvokeAsync(new SetMenu(Heading, args.ClientX, args.ClientY))">
+    <span class="set-heading-main">
+        <ObservationMark Kind="ObservationMarkKind.Set" Waiting="IsPending" />
+        <TextInput @ref="_nameInput"
+                   data-set-name-input
+                   size="20"
+                   Value="@(NameDraft ?? Heading.Name)"
+                   ValueChanged="NameDraftChanged"
+                   OnCommit="CommitNameAsync"
+                   OnCancel="() => NameDraftChanged.InvokeAsync(null)"
+                   title="@(NameTitle is { } idTitle ? idTitle + "\n" + Text.SetNameTooltip : Text.SetNameTooltip)"
+                   disabled="@IsPending" />
+        <ToolButton Shape="ToolButtonShape.Bare"
+                    data-config-action="chooseSet"
+                    title="@Text.SetChooseTooltip"
+                    OnClick="() => OnChooseSet.InvokeAsync()">▾</ToolButton>
+    </span>
+    @* The note of the set is next to the name (the same "subject, note" order as rows). The pane holds the content and the editing state. *@
+    <span class="set-heading-note">@Note</span>
+    <span class="set-heading-contents">@Text.SetContents(Heading.RowCount) @if (Heading.Problems > 0)
+        {
+            <Badge Kind="BadgeKind.Unbound" title="@Text.SetProblemsTooltip(Heading.Problems)">@Heading.Problems</Badge>
+        }</span>
+    @* The heading is the current set (the selected one), so `⋯` is always shown. *@
+    <span class="set-heading-actions">
+        <IconButton data-config-action="more"
+                    title="@Text.OperationMoreTooltip"
+                    OnClick="args => OnMenu.InvokeAsync(new SetMenu(Heading, args.ClientX, args.ClientY))">
+            <Icon Name="IconName.Ellipsis" Label="@Text.OperationMoreTooltip" />
+        </IconButton>
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ObservationSetHeading Heading { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ObservationSetsTexts Text { get; set; } = default!;
+
+    /// <summary>A request is in progress on the set of the heading (local state of the pane, and requests made from the operation menu).</summary>
+    [Parameter]
+    public bool IsPending { get; set; }
+
+    /// <summary>The note of the set (placed next to the name).</summary>
+    [Parameter]
+    public RenderFragment? Note { get; set; }
+
+    /// <summary>Draft of the name (held by the pane. null shows the current value of the intent).</summary>
+    [Parameter]
+    public string? NameDraft { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> NameDraftChanged { get; set; }
+
+    /// <summary>Commit of the name (only when changed).</summary>
+    [Parameter]
+    public EventCallback<string> OnApplyName { get; set; }
+
+    /// <summary>`▾`: opens the list dialog for changing the current set.</summary>
+    [Parameter]
+    public EventCallback OnChooseSet { get; set; }
+
+    /// <summary>Right-click on the heading and `⋯` (the operation menu of the set, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<SetMenu> OnMenu { get; set; }
+
+    public readonly record struct SetMenu(ObservationSetHeading Heading, double ClientX, double ClientY);
+
+    private TextInput? _nameInput;
+
+    /// <summary>Puts keyboard focus on the name input (when `Rename…` in the menu edits in place).</summary>
+    public Task FocusNameAsync() => _nameInput?.FocusAsync() ?? Task.CompletedTask;
+
+    // The id appears in the hover only when the name and id differ (not said twice if they are the same). The note is added too.
+    private string? NameTitle => string.Join("\n", new[]
+    {
+        string.Equals(Heading.Name, Heading.SetId, StringComparison.Ordinal) ? null : $"{Heading.Name} ({Heading.SetId})",
+        Heading.Note,
+    }.Where(part => !string.IsNullOrEmpty(part))) is { Length: > 0 } title ? title : null;
+
+    private bool CanApplyName => !IsPending && NameDraft is { } draft && draft.Trim().Length > 0 && !string.Equals(draft.Trim(), Heading.Name, StringComparison.Ordinal);
+
+    private Task CommitNameAsync() => CanApplyName ? OnApplyName.InvokeAsync(NameDraft!.Trim()) : Task.CompletedTask;
+}

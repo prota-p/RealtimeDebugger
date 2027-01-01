@@ -1,0 +1,704 @@
+@* The observation sets pane: heading of the current set (mark, name, `▾` to change the current set, number of rows, `⋯`) and its note, its rows, and the always-on group (`Always`. The `Screenshot` of each project).
+   Intent is primary, judgement secondary (ui/problems.md「問題の表示 > 全件を見る場所」). The notice bars at the top are persistence failures and Notices. Row click and ↑ ↓ = move the Focus to that statement.
+   Operations are requested through the request port, and the display changes when the fact (store) comes back. `+` creates a set and makes it the current set; the camera in the group heading adds or edits the `Screenshot` of the focused project.
+   ObjectOperations owns the operation menus of sets, rows and `Screenshot`, the confirmation before deleting, and the dialog for choosing the `Screenshot` target (this pane has only the in-place inputs). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IDebuggerRequests Requests
+@inject IUiText UiText
+@inject ILogger<ObservationSetsPane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+@using RealtimeDebugger.Observation.Domain.Models.ObservationConfiguration
+@using RealtimeDebugger.Observation.Public.ObservationConfiguration
+@using RealtimeDebugger.Observation.Public.Notices
+
+<div class="configuration-list"
+     data-pane-content="ObservationSets"
+     data-row-count="@_view.Rows.Count"
+     data-current-set="@_view.Heading.SetId"
+     data-rtd-root="@(_view.IsOutputAvailable ? "available" : "unavailable")">
+    @if (_view.PersistenceFailure is { } failure)
+    {
+        <NoticeBar Kind="@(failure.Kind == ObservationConfigurationPersistenceFailureKind.Load ? "persistenceLoadFailed" : "persistenceSaveFailed")"
+                   Text="@UiText.PersistenceFailed(failure.Kind, failure.Message)"
+                   Title="@_view.PersistenceDirectoryPath" />
+    }
+    @if (_rejections is { } rejections)
+    {
+        <NoticeBar Kind="@DataValue.Of(NoticeKind.ObservationConfigurationRejected)"
+                   Text="@UiText.NoticeText(rejections.Latest)"
+                   Others="rejections.Others"
+                   OthersText="@UiText.NoticeOthers(rejections.Others)"
+                   Title="@UiText.NoticeTooltip(rejections.All, rejections.Dropped)" />
+    }
+    @if (Problems.Of(RequestOrigin.ObservationSets) is { } problem)
+    {
+        <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+    }
+    @if (!_view.IsOutputAvailable)
+    {
+        <div class="configuration-note" data-rtd-root-note>@UiText.RtdRootUnavailable</div>
+    }
+    @* The entry for adding a set. Clicking `+` shows a name input to its right (Enter or leaving the input creates the set and makes it current. Esc or leaving it empty cancels). *@
+    <div class="configuration-toolbar">
+        <IconButton data-config-action="createSet"
+                    title="@UiText.SetCreate"
+                    disabled="@_createPending"
+                    OnClick="StartOrCommitCreateAsync">
+            <Icon Name="IconName.Add" Label="@UiText.SetCreate" />
+        </IconButton>
+        @if (_creating)
+        {
+            <TextInput data-set-create-input
+                       size="20"
+                       autofocus
+                       Value="@_createDraft"
+                       ValueChanged="draft => _createDraft = draft ?? string.Empty"
+                       OnCommit="CommitCreateAsync"
+                       OnCancel="CloseCreate"
+                       placeholder="@UiText.SetCreatePlaceholder"
+                       disabled="@_createPending" />
+        }
+    </div>
+    @* The heading is the one current set (fixed above the list). Change to another set from the `▾` list of the heading. *@
+    <div class="configuration-header">
+        <ObservationSetHeadingView @ref="_headingView"
+                                   Heading="_view.Heading"
+                                   Text="_texts"
+                                   IsPending="@IsHeadingPending"
+                                   NameDraft="@_nameDraft"
+                                   NameDraftChanged="draft => _nameDraft = draft"
+                                   OnChooseSet="() => _choosingSet = true"
+                                   OnMenu="menu => OpenSetMenu(menu.Heading.SetId, menu.ClientX, menu.ClientY)"
+                                   OnApplyName="ApplyNameAsync">
+            <Note>
+                @* The note of the set (description of the route). Shown next to the name in the heading. Edited in place by double-click or `Edit note…` in the menu. Faint guidance text if there is none. *@
+                <div class="configuration-set-note"
+                     data-set-note="@(_view.Heading.Note is { Length: > 0 } ? "true" : "false")"
+                     data-op-target="set">
+                    @if (_editingSetNote)
+                    {
+                        <TextInput @ref="_setNoteInput"
+                                   data-set-note-input
+                                   Value="@_setNoteDraft"
+                                   ValueChanged="draft => _setNoteDraft = draft ?? string.Empty"
+                                   OnCommit="CommitSetNoteAsync"
+                                   OnCancel="() => _editingSetNote = false"
+                                   placeholder="@UiText.SetNotePlaceholder"
+                                   disabled="@IsHeadingPending" />
+                    }
+                    else
+                    {
+                        <span class="configuration-set-note-text" @ondblclick="StartSetNote">@(_view.Heading.Note is { Length: > 0 } note ? note : UiText.SetNotePlaceholder)</span>
+                    }
+                </div>
+            </Note>
+        </ObservationSetHeadingView>
+    </div>
+    @* Route: the rows of the current set. With keyboard focus, ↑ ↓ move the Focus to the previous / next row. *@
+    <div class="configuration-rows" tabindex="0" data-route data-op-keys @onkeydown="OnRouteKeyDownAsync">
+        @* A set without rows shows guidance on how to place one, not just a blank (the entry for placing is the gutter of Code). *@
+        @if (_view.Rows.Count == 0)
+        {
+            <div data-set-empty><EmptyState Message="@UiText.SetEmpty" /></div>
+        }
+        <VirtualizedList TItem="ObservationRowItem" Count="_view.Rows.Count" ItemAt="RowAt" ItemSize="RowItemHeight">
+            <ItemContent Context="item">
+                <ObservationRowView Item="item"
+                                    Text="_texts"
+                                    IsPending="@(_pending.Contains(RowKey(item)) || Operations.IsPending(item.ProjectStableKey, item.StatementId))"
+                                    IsSelected="@IsFocusStatement(item)"
+                                    OnJump="Jump"
+                                    OnMenu="OpenRowMenu"
+                                    OnFrame="ToggleFrameAsync"
+                                    IsEditingNote="@(_editing is { Expression: null } editingNote && editingNote.RowKey == RowKey(item))"
+                                    EditingExpression="@(_editing is { Expression: { } expression } editing && editing.RowKey == RowKey(item) ? expression : null)"
+                                    Draft="@_draft"
+                                    DraftChanged="draft => _draft = draft"
+                                    OnStartNote="StartNote"
+                                    OnStartExpression="edit => StartExpression(edit.Item, edit.Expression)"
+                                    OnCommitEdit="CommitEditAsync"
+                                    OnCancelEdit="CancelEdit" />
+            </ItemContent>
+        </VirtualizedList>
+    </div>
+    @* The always-on group: the `Screenshot` of all projects (captured whichever set is current). The camera in the heading adds the `Screenshot` of the focused project (edits it if it exists).
+       The dialog for choosing the target is shown by the one surface per window (the same entry as `Add screenshot…` in Explorer). *@
+    <div class="configuration-always" data-config-group="always" data-screenshot-count="@_view.Screenshots.Count">
+        <div class="configuration-group-heading">
+            <span class="configuration-group-label" title="@UiText.AlwaysGroupTooltip">@UiText.AlwaysGroupLabel</span>
+            <IconButton data-config-action="addScreenshot"
+                        title="@UiText.ScreenshotAddTooltip(_focusedProjectKey, FocusedScreenshot is not null)"
+                        disabled="@(_focusedProjectKey is null || IsScreenshotPending(_focusedProjectKey))"
+                        OnClick="OpenFocusedScreenshot">
+                <Icon Name="IconName.Camera" Label="@UiText.ScreenshotAddTooltip(_focusedProjectKey, FocusedScreenshot is not null)" />
+            </IconButton>
+        </div>
+        @if (_view.Screenshots.Count == 0)
+        {
+            @* A disabled camera gives no reason when clicked, so the way to add is told in the group itself (the same form as the guidance of an empty set). *@
+            <div data-screenshots-empty><EmptyState Message="@UiText.ScreenshotsEmpty(_focusedProjectKey)" /></div>
+        }
+        @foreach (var screenshot in _view.Screenshots)
+        {
+            <AlwaysScreenshotView @key="screenshot.ProjectStableKey"
+                                  Item="screenshot"
+                                  Text="_texts"
+                                  IsPending="@IsScreenshotPending(screenshot.ProjectStableKey)"
+                                  OnEdit="item => Operations.OpenScreenshot(item.ProjectStableKey, RequestOrigin.ObservationSets)"
+                                  OnMenu="OpenScreenshotMenu" />
+        }
+    </div>
+    @* The `▾` list (a dialog, because it is a choice from a list. coding-standards-ui.md「ダイアログとポップアップ」). Makes the clicked set the current set and closes (no confirmation. The hover tells that waits are released).
+       Right-click on an item is the operation menu of that set; a menu without a backdrop would appear under the dialog, so the list is closed first. *@
+    @if (_choosingSet)
+    {
+        <ModalFrame Label="@UiText.SetChooseLabel" data-set-chooser OnDismiss="() => _choosingSet = false">
+            <div class="configuration-set-choices">
+                @foreach (var set in _view.Sets)
+                {
+                    <div class="configuration-set-choice"
+                         data-set-choice="@set.SetId"
+                         data-op-target="set"
+                         data-current="@(set.IsCurrent ? "true" : "false")"
+                         data-problems="@set.Problems"
+                         title="@UiText.SetChoiceTooltip(set.SetId, set.IsCurrent, set.Problems)"
+                         @onclick="() => ChooseSetAsync(set)"
+                         @oncontextmenu="args => OpenChoiceMenu(set, args.ClientX, args.ClientY)">
+                        <span class="configuration-set-choice-mark" aria-hidden="true">@(set.IsCurrent ? "✓" : null)</span>
+                        <span class="configuration-set-choice-name">@set.Name</span>
+                        <span class="configuration-set-choice-contents">@UiText.SetContents(set.RowCount)</span>
+                        @if (set.Problems > 0)
+                        {
+                            <Badge Kind="BadgeKind.Unbound">@set.Problems</Badge>
+                        }
+                    </div>
+                }
+            </div>
+        </ModalFrame>
+    }
+</div>
+
+@code {
+    private RenderScheduler _render = default!;
+    private ObservationSetsTexts _texts = default!;
+    private ObservationSetsView _view = ObservationSetsView.Empty;
+
+    // Row height: 2 tiers (statement and note / expressions). The virtualized list has a single height.
+    private const float RowItemHeight = RowHeight.Px * 2;
+
+    // The current set being drawn. When it changes, a half-edited name and note are discarded (never sent as the name / note of another set).
+    private string? _shownSetId;
+
+    // The row text being edited in place (note or expression) and its draft, and the input for the set note (local to the pane).
+    private RowTextEdit? _editing;
+    private string _draft = string.Empty;
+    private bool _editingSetNote;
+    private bool _focusSetNoteInput;
+    private string _setNoteDraft = string.Empty;
+    private TextInput? _setNoteInput;
+
+    // `Rename…` in the menu puts keyboard focus on the name input of the heading (after rendering).
+    private ObservationSetHeadingView? _headingView;
+    private bool _focusSetName;
+
+    // Whether the `▾` list dialog is shown.
+    private bool _choosingSet;
+    private NoticeDigest? _rejections;
+
+    // Requests in progress from the in-place inputs of this pane (for suppressing double clicks and data-pending). The keys are HeadingKey and RowKey. Not put in the store, because it is not a fact.
+    // ObjectOperations holds what is waiting for a reply among requests from the operation menus (set, row, `Screenshot`).
+    private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
+
+    // Draft of the name of the current set. Discarded when accepted, kept when rejected (so it can be fixed and sent again).
+    private string? _nameDraft;
+
+    // Whether the name input for a new set is shown, its draft, and whether a request is in progress (separate from _pending, because it is not the heading).
+    private bool _creating;
+    private string _createDraft = string.Empty;
+    private bool _createPending;
+
+    // The focused project of the focused run (where a `Screenshot` is added / edited).
+    private string? _focusedProjectKey;
+
+    private string HeadingKey => "set:" + _view.Heading.SetId;
+
+    private static string RowKey(ObservationRowItem item) => $"row:{item.ProjectStableKey}#{item.StatementId}";
+
+    private bool IsHeadingPending =>
+        _pending.Contains(HeadingKey) || Operations.IsPending(new RealtimeDebugger.UI.Operations.ObservationSetOperationTarget(_view.Heading.SetId));
+
+    private bool IsScreenshotPending(string projectStableKey) =>
+        Operations.IsPending(new RealtimeDebugger.UI.Operations.ScreenshotOperationTarget(projectStableKey));
+
+    private AlwaysScreenshotItem? FocusedScreenshot => _focusedProjectKey is { } key
+        ? _view.Screenshots.FirstOrDefault(item => string.Equals(item.ProjectStableKey, key, StringComparison.Ordinal))
+        : null;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        _texts = new ObservationSetsTexts(
+            UiText.OperationMoreTooltip,
+            UiText.HeatTooltip,
+            UiText.ScreenshotItemLabel,
+            UiText.ScreenshotEditTooltip,
+            UiText.ScreenshotNotInRun,
+            UiText.SetNameTooltip,
+            UiText.SetChooseTooltip,
+            UiText.CurrentSetTooltip,
+            UiText.SetContents,
+            UiText.SetProblemsTooltip,
+            UiText.GutterAddTooltip,
+            UiText.GutterHint,
+            UiText.RowWaitLength,
+            UiText.BindingStatusLabel,
+            UiText.ScreenshotStatusLabel,
+            UiText.UnjudgedLabel,
+            UiText.BindingBuildSpread,
+            UiText.CompilationFeedbackText,
+            UiText.RowNotePlaceholder,
+            UiText.RowNoteLabel,
+            UiText.HeldTooltip);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        // Waiting for replies to requests from the operation menus (dims the row, heading or `Screenshot`). Only re-renders, so the same handler as the Focus is enough.
+        Operations.Changed += OnFocusChanged;
+        Problems.Changed += OnFocusChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Operations.Changed -= OnFocusChanged;
+        Problems.Changed -= OnFocusChanged;
+    }
+
+    private void Rebuild()
+    {
+        var configuration = Store.ObservationConfiguration;
+        // Reads from the snapshot at the tick of the Focus (the heat bars of rows follow the tick of the Focus).
+        var run = Focus.RunId is { } runId ? FocusRuns.Of(Store, Focus).FindRun(runId) : null;
+        _view = ObservationSetsProjection.Build(configuration, Store.RtdRoot, run);
+        _rejections = NoticeProjection.ObservationConfigurationRejections(Store.Notices, configuration.Snapshot.Revision);
+
+        if (!string.Equals(_shownSetId, _view.Heading.SetId, StringComparison.Ordinal))
+        {
+            _shownSetId = _view.Heading.SetId;
+            _nameDraft = null;
+            _editingSetNote = false;
+            CancelEdit();
+        }
+
+        _focusedProjectKey = Focus.BuildId is { } buildId
+            ? run?.FindProject(buildId)?.InstrumentationMap.ProjectStableKey is { Length: > 0 } key ? key : null
+            : null;
+    }
+
+    private ObservationRowItem RowAt(int index) => _view.Rows[index];
+
+    // Selected row = the row of the focused statement (the list has no selection of its own). Clicking a row jumps to its statement, so the clicked row becomes the selected row.
+    private bool IsFocusStatement(ObservationRowItem item) =>
+        item.Location is { } location
+        && location.BuildId == Focus.BuildId
+        && location.StatementId == Focus.StatementId;
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    private void Jump(ObservationConfigurationLocation location) =>
+        Focus.JumpToStatement(location.RunId, location.BuildId, location.FileIndex, location.StatementId);
+
+    /// <summary>Clicked in the `▾` list: closes it and makes that set the current set (same as `Switch to this set` in the menu. No confirmation). Only closes if it is the current set.</summary>
+    private Task ChooseSetAsync(ObservationSetChoice set)
+    {
+        _choosingSet = false;
+        return set.IsCurrent
+            ? Task.CompletedTask
+            : Operations.RunAsync(new RealtimeDebugger.UI.Operations.ObservationSetOperationTarget(set.SetId), RealtimeDebugger.UI.Operations.OperationKind.SwitchToSet, RequestOrigin.ObservationSets, 0, 0);
+    }
+
+    /// <summary>Right-click on the heading / set note and `⋯` of the heading: opens the menu of the set at the clicked point. `Rename…` and `Edit note…` edit in the in-place input.</summary>
+    private void OpenSetMenu(string setId, double x, double y) =>
+        Operations.OpenMenu(new RealtimeDebugger.UI.Operations.ObservationSetOperationTarget(setId), RealtimeDebugger.UI.State.Problems.RequestOrigin.ObservationSets, x, y, EditSetInPlace);
+
+    /// <summary>Right-click on an item of the `▾` list: closes the list and opens the menu of that set. Text is edited in a nearby popover (the text is not shown in place).</summary>
+    private void OpenChoiceMenu(ObservationSetChoice set, double x, double y)
+    {
+        _choosingSet = false;
+        Operations.OpenMenu(new RealtimeDebugger.UI.Operations.ObservationSetOperationTarget(set.SetId), RealtimeDebugger.UI.State.Problems.RequestOrigin.ObservationSets, x, y);
+    }
+
+    /// <summary>Right-click and `⋯` on a `Screenshot` row.</summary>
+    private void OpenScreenshotMenu(AlwaysScreenshotView.ScreenshotMenu menu) =>
+        Operations.OpenMenu(new RealtimeDebugger.UI.Operations.ScreenshotOperationTarget(menu.Item.ProjectStableKey), RealtimeDebugger.UI.State.Problems.RequestOrigin.ObservationSets, menu.ClientX, menu.ClientY);
+
+    // `Rename…` / `Edit note…` in the menu: if the set is still the one in the heading, starts editing in the input of the heading.
+    private bool EditSetInPlace(RealtimeDebugger.UI.Operations.OperationTarget target, RealtimeDebugger.UI.Operations.OperationKind kind)
+    {
+        if (target is not RealtimeDebugger.UI.Operations.ObservationSetOperationTarget set || !string.Equals(set.SetId, _view.Heading.SetId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (kind == RealtimeDebugger.UI.Operations.OperationKind.RenameSet)
+        {
+            _focusSetName = true;
+        }
+        else
+        {
+            StartSetNote();
+        }
+
+        StateHasChanged();
+        return true;
+    }
+
+    /// <summary>The row text being edited in place. The note if <paramref name="Expression"/> is null, otherwise that expression.</summary>
+    private sealed record RowTextEdit(string RowKey, string? Expression);
+
+    /// <summary>Starts editing the note of the row in place (double-click on the note, F2, `Edit…` in the menu).</summary>
+    private void StartNote(ObservationRowItem item)
+    {
+        _editing = new RowTextEdit(RowKey(item), null);
+        _draft = item.Note ?? string.Empty;
+    }
+
+    /// <summary>Starts editing an expression of the row in place (double-click on the expression, `Edit…` in the menu).</summary>
+    private void StartExpression(ObservationRowItem item, string expression)
+    {
+        _editing = new RowTextEdit(RowKey(item), expression);
+        _draft = expression;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = null;
+        _draft = string.Empty;
+    }
+
+    /// <summary>
+    /// Commit of the in-place input (Enter, or leaving the input). No request if unchanged.
+    /// An empty note is deleted (a row left with nothing does not remain). An expression is replaced by the edited one (keeping its position in the sequence), and an empty one cancels (removing is `Remove` in the menu).
+    /// </summary>
+    private Task CommitEditAsync(ObservationRowItem item)
+    {
+        if (_editing is not { } editing || editing.RowKey != RowKey(item))
+        {
+            return Task.CompletedTask;
+        }
+
+        var text = _draft.Trim();
+        CancelEdit();
+        if (editing.Expression is { } expression)
+        {
+            return text.Length == 0 || string.Equals(text, expression, StringComparison.Ordinal)
+                ? Task.CompletedTask
+                : UpdateRowAsync(item, current => RowEdits.ReplaceExpression(current, expression, text));
+        }
+
+        return string.Equals(text, item.Note ?? string.Empty, StringComparison.Ordinal)
+            ? Task.CompletedTask
+            : UpdateRowAsync(item, current => RowEdits.SetNote(current, text));
+    }
+
+    private void StartSetNote()
+    {
+        _editingSetNote = true;
+        _focusSetNoteInput = true;
+        _setNoteDraft = _view.Heading.Note ?? string.Empty;
+    }
+
+    /// <summary>Commit of the set note. No request if unchanged. If empty, the note is deleted.</summary>
+    private Task CommitSetNoteAsync()
+    {
+        if (!_editingSetNote)
+        {
+            return Task.CompletedTask;
+        }
+
+        _editingSetNote = false;
+        var heading = _view.Heading;
+        var note = _setNoteDraft.Trim();
+        return string.Equals(note, heading.Note ?? string.Empty, StringComparison.Ordinal)
+            ? Task.CompletedTask
+            : RequestAsync(HeadingKey, () => Requests.SetSetNoteAsync(heading.SetId, note.Length == 0 ? null : note));
+    }
+
+    /// <summary>When the route has keyboard focus: ↑ ↓ move the Focus to the previous / next row that is in the Map (while the note is being edited, the keys belong to the input).</summary>
+    private Task OnRouteKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (_editing is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var rows = _view.Rows;
+        if (args.Key is "Delete" or "F2" or "ContextMenu" || (args.ShiftKey && args.Key == "F10"))
+        {
+            return rows.FirstOrDefault(IsFocusStatement) is { } selected ? RunRowKeyAsync(selected, args) : Task.CompletedTask;
+        }
+
+        if (args.Key is not ("ArrowUp" or "ArrowDown"))
+        {
+            return Task.CompletedTask;
+        }
+
+        var current = -1;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (IsFocusStatement(rows[i]))
+            {
+                current = i;
+                break;
+            }
+        }
+
+        var step = args.Key == "ArrowDown" ? 1 : -1;
+        for (var i = current < 0 ? (step > 0 ? 0 : rows.Count - 1) : current + step; i >= 0 && i < rows.Count; i += step)
+        {
+            if (rows[i].Location is { } location)
+            {
+                Jump(location);
+                return Task.CompletedTask;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // When the input for the set note appears, make it ready for typing at once (only the first time it appears).
+        if (_focusSetNoteInput && _setNoteInput is not null)
+        {
+            _focusSetNoteInput = false;
+            await _setNoteInput.FocusAsync();
+        }
+
+        if (_focusSetName && _headingView is not null)
+        {
+            _focusSetName = false;
+            await _headingView.FocusNameAsync();
+        }
+    }
+
+    /// <summary>
+    /// `⋯` of the row, and right-click on the row, slot marks, expressions and the note: opens the operation menu of the clicked target at the clicked point (ObjectOperations owns the items and execution).
+    /// The text of expressions and the note is shown in this row, so `Edit…` in the menu edits in the in-place input.
+    /// </summary>
+    private void OpenRowMenu(ObservationRowView.RowMenu menu)
+    {
+        var statement = TargetOf(menu.Item);
+        RealtimeDebugger.UI.Operations.OperationTarget target = menu.Part switch
+        {
+            ObservationRowView.RowPart.Tracepoint => new RealtimeDebugger.UI.Operations.TracepointOperationTarget(statement),
+            ObservationRowView.RowPart.Waitpoint => new RealtimeDebugger.UI.Operations.WaitpointOperationTarget(statement),
+            ObservationRowView.RowPart.Note => new RealtimeDebugger.UI.Operations.NoteOperationTarget(statement),
+            ObservationRowView.RowPart.Expression when menu.Expression is { } expression => new RealtimeDebugger.UI.Operations.ExpressionOperationTarget(statement, expression),
+            _ => statement,
+        };
+        Operations.OpenMenu(target, RealtimeDebugger.UI.State.Problems.RequestOrigin.ObservationSets, menu.ClientX, menu.ClientY, EditInPlace);
+    }
+
+    // `Edit…` in the menu: if the target row is still listed, starts editing in the input of that row.
+    private bool EditInPlace(RealtimeDebugger.UI.Operations.OperationTarget target, RealtimeDebugger.UI.Operations.OperationKind kind)
+    {
+        var statement = RealtimeDebugger.UI.Operations.ObjectOperations.StatementOf(target);
+        if (_view.Rows.FirstOrDefault(row => row.StatementId == statement.RowStatementId && string.Equals(row.ProjectStableKey, statement.ProjectStableKey, StringComparison.Ordinal)) is not { } item)
+        {
+            return false;
+        }
+
+        switch (target)
+        {
+            case RealtimeDebugger.UI.Operations.NoteOperationTarget:
+                StartNote(item);
+                break;
+            case RealtimeDebugger.UI.Operations.ExpressionOperationTarget expression:
+                StartExpression(item, expression.Expression);
+                break;
+            default:
+                return false;
+        }
+
+        StateHasChanged();
+        return true;
+    }
+
+    // Expresses the statement the row points at as an operation target. A row names its own statement, so the statement of the row to rewrite is the same.
+    private static RealtimeDebugger.UI.Operations.StatementOperationTarget TargetOf(ObservationRowItem item) =>
+        new(item.ProjectStableKey, item.StatementId, item.StatementId,
+            item.Location is { } location ? new RealtimeDebugger.UI.Operations.StatementPlace(location.RunId, location.BuildId, location.FileIndex, location.File, location.Line) : null);
+
+    /// <summary>
+    /// Click on the slot for value recording / wait (the same rules as the gutter slots. place ⇄ remove). When removing a value recording that has expressions, confirms in a nearby popover before requesting.
+    /// After placing a wait, shows the length popover next (after removing there is nothing to ask).
+    /// </summary>
+    private async Task ToggleFrameAsync(ObservationRowView.RowFrame frame)
+    {
+        var item = frame.Item;
+        var target = TargetOf(item);
+        if (GutterToggle.ExpressionsToConfirm(frame.Kind, Operations.RowOf(target)) is not null)
+        {
+            await Operations.RunAsync(new RealtimeDebugger.UI.Operations.TracepointOperationTarget(target), RealtimeDebugger.UI.Operations.OperationKind.RemoveTracepoint, RequestOrigin.ObservationSets, frame.ClientX, frame.ClientY);
+            return;
+        }
+
+        var edit = GutterToggle.Edit(frame.Kind, item.ProjectStableKey, item.StatementId);
+        ObservationSetRow? after = null;
+        if (await UpdateRowAsync(item, row => after = edit(row)) && frame.Kind == ObservationConfigurationKind.WaitPoint && after is { Wait: not null })
+        {
+            await Operations.RunAsync(new RealtimeDebugger.UI.Operations.WaitpointOperationTarget(target), RealtimeDebugger.UI.Operations.OperationKind.WaitLength, RequestOrigin.ObservationSets, frame.ClientX, frame.ClientY);
+        }
+    }
+
+    /// <summary>Operations on the selected row (the row of the focused statement) when the rows have keyboard focus: Delete = delete the row, F2 = edit the note, Shift+F10 = menu.</summary>
+    private async Task RunRowKeyAsync(ObservationRowItem item, KeyboardEventArgs args)
+    {
+        if (args.Key == "F2")
+        {
+            StartNote(item);
+            return;
+        }
+
+        var (x, y) = await Operations.KeyPointAsync();
+        if (args.Key == "Delete")
+        {
+            await Operations.RunAsync(TargetOf(item), RealtimeDebugger.UI.Operations.OperationKind.RemoveAllFromStatement, RequestOrigin.ObservationSets, x, y);
+        }
+        else
+        {
+            Operations.OpenMenu(TargetOf(item), RealtimeDebugger.UI.State.Problems.RequestOrigin.ObservationSets, x, y);
+        }
+    }
+
+    // Rewrites a row of the current set. Requested on the set that was current at click time (the acceptance comes back around as a fact).
+    private Task<bool> UpdateRowAsync(ObservationRowItem item, Func<ObservationSetRow?, ObservationSetRow?> update)
+    {
+        var setId = _view.Heading.SetId;
+        return RequestAsync(RowKey(item), () => Requests.UpdateObservationSetRowAsync(setId, item.ProjectStableKey, item.StatementId, update));
+    }
+
+    /// <summary>Renames the current set (the id does not change). Discards the draft when accepted.</summary>
+    private async Task ApplyNameAsync(string name)
+    {
+        var setId = _view.Heading.SetId;
+        if (await RequestAsync("set:" + setId, () => Requests.RenameSetAsync(setId, name)))
+        {
+            _nameDraft = null;
+        }
+    }
+
+    // `+`: shows the input if it is not there. Creates the set if the input has text.
+    private Task StartOrCommitCreateAsync()
+    {
+        if (!_creating)
+        {
+            _creating = true;
+            return Task.CompletedTask;
+        }
+
+        return CommitCreateAsync();
+    }
+
+    private void CloseCreate()
+    {
+        _creating = false;
+        _createDraft = string.Empty;
+    }
+
+    // Commit (Enter, or leaving the input). If empty, closes the input without creating.
+    private Task CommitCreateAsync()
+    {
+        if (_createDraft.Trim().Length == 0)
+        {
+            CloseCreate();
+            return Task.CompletedTask;
+        }
+
+        return CreateSetAsync();
+    }
+
+    /// <summary>
+    /// Creates an empty set and makes it the current set at once. The id is found by applying the rule `DebuggerHost` uses to make it from the name (<see cref="ObservationSet.IdFromName"/>) to the current configuration before requesting
+    /// (the create port does not return the id. The UI must not have operations missing from the API, so there are 2 requests: create, and make current). Closes the input when accepted, keeps the text when rejected (so it can be fixed and created again).
+    /// </summary>
+    private async Task CreateSetAsync()
+    {
+        if (_createPending)
+        {
+            return;
+        }
+
+        _createPending = true;
+        Problems.Clear(RequestOrigin.ObservationSets);
+        try
+        {
+            var name = _createDraft.Trim();
+            var id = ObservationSet.IdFromName(name, Store.ObservationConfiguration.Snapshot.Accepted.Sets.ContainsKey);
+            if ((await Requests.CreateSetAsync(name)).IsAccepted)
+            {
+                CloseCreate();
+                await Requests.SetCurrentSetAsync(id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Creating an observation set failed.");
+            Problems.Report(RequestOrigin.ObservationSets, RequestProblem.RequestFailed);
+        }
+        finally
+        {
+            _createPending = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Camera of the always-on group: opens the `Screenshot` dialog of the focused project (if one exists, edits it from the current target. If not, adds one starting from `process`).</summary>
+    private void OpenFocusedScreenshot()
+    {
+        if (_focusedProjectKey is { } projectKey)
+        {
+            Operations.OpenScreenshot(projectKey, RequestOrigin.ObservationSets);
+        }
+    }
+
+    /// <returns>Whether it was accepted. Also false when it did not arrive (exception).</returns>
+    private async Task<bool> RequestAsync(string key, Func<Task<ObservationConfigurationAcceptance>> request)
+    {
+        if (!_pending.Add(key))
+        {
+            return false;
+        }
+
+        Problems.Clear(RequestOrigin.ObservationSets);
+        try
+        {
+            return (await request()).IsAccepted;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Configuration request failed: Key={Key}", key);
+            Problems.Report(RequestOrigin.ObservationSets, RequestProblem.RequestFailed);
+            return false;
+        }
+        finally
+        {
+            _pending.Remove(key);
+            StateHasChanged();
+        }
+    }
+}

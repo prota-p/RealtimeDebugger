@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RealtimeDebugger.Dev.TestInventory</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reads by syntax only (does not compile), so Workspaces is not needed. Keep the version the same as the governance syntax rules -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+
+</Project>

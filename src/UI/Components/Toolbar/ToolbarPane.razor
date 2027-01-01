@@ -1,0 +1,973 @@
+@* Toolbar: each group has a small name and a separation. Data = what to read (switching where to read, Freeze), Time = when to look at (position in time, Latest while pinned),
+   navigation (the entry to quick jump. In the form of a search box, also opened by Ctrl+P), Panes = how to arrange (switching the arrangement, the menu of rare operations).
+   Freeze is a command (request); its response stays local to this pane, and the list comes back as a fact when the store rereads it.
+   The entries for changing where to read are the LIVE segment and the list, and the carry-over calculation is here too. The input and results of quick jump are local to this pane, and discarded on closing. *@
+@using RealtimeDebugger.Observation.Public.Recording
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject PaneArrangementState ArrangementState
+@inject IDebuggerRequests Requests
+@inject ObjectOperations Operations
+@inject TimeProvider Clock
+@inject IUiText UiText
+@inject ILogger<ToolbarPane> Log
+
+<div class="toolbar"
+     data-pane-content="Toolbar"
+     data-mode="@DataValue.Of(Focus.Mode)"
+     data-recording-id="@Focus.RecordingId">
+    <span class="toolbar-group" data-toolbar-group="data">
+        <span class="toolbar-group-name" title="@UiText.ToolbarGroupDataTooltip">@UiText.ToolbarGroupData</span>
+        @* Where to read (one of the two). LIVE returns in one step, and Recording opens the list. While in a Recording, it is filled in a color different from the chosen mark (viewing the past). *@
+        <SegmentedChoice TValue="FocusMode"
+                         Options="ModeOptions"
+                         Value="Focus.Mode"
+                         OptionContent="ModeContent"
+                         OptionAttributes="ModeAttributes"
+                         Emphasized="mode => mode == FocusMode.Recording"
+                         WayBack="ModeWayBack"
+                         OptionDisabled="mode => mode == FocusMode.Recording && !Store.RtdRoot.IsAvailable"
+                         OnSelect="SelectModeAsync" />
+        @* Having no output location is a state kind: not clickable, with the reason in the hover (ui/problems.md「問題の表示」). Not delivered / not completed is local to this pane, and stays until the next Freeze.
+           That it was saved is told by the count on the Recording segment, which stays until the list is opened. *@
+        <ToolButton data-toolbar-action="freeze"
+                    data-freeze-state="@FreezeState"
+                    Pending="_freezePending"
+                    data-freeze-failed="@(_freezeFailed ? "true" : null)"
+                    disabled="@(!Store.RtdRoot.IsAvailable || _freezePending)"
+                    title="@FreezeTitle"
+                    OnClick="FreezeAsync">@FreezeLabel</ToolButton>
+    </span>
+    @* The capture mark: shown only while the screen of some run is being captured (capture starts with no operation, and none of the panes may be open).
+       Counts the whole debugger, not the focused run. A click lists what is captured nearby, with the two operations of a `Screenshot` row. *@
+    @if (_capturing.Runs > 0)
+    {
+        <button type="button"
+                class="toolbar-capturing"
+                data-toolbar-action="capturing"
+                data-capturing-runs="@_capturing.Runs"
+                data-expanded="@(_capturingAt is null ? "false" : "true")"
+                title="@UiText.CapturingMarkTooltip"
+                @onclick="OpenCapturing">
+            <Icon Name="IconName.Camera" />
+            <span>@UiText.CapturingMark(_capturing.Runs)</span>
+        </button>
+    }
+    <span class="toolbar-group" data-toolbar-group="time">
+        <span class="toolbar-group-name" title="@UiText.ToolbarGroupTimeTooltip">@UiText.ToolbarGroupTime</span>
+        @* The position in time (a component separate from where to read). While pinned, the background is filled (so that it is clear that clicking a row stopped time). *@
+        <span class="toolbar-time"
+              data-time-position="@(_time.IsPinned ? "pinned" : "latest")"
+              data-pinned-tick="@_time.TickSeq"
+              data-window-low="@(_time.IsWindowLow ? "true" : null)"
+              title="@UiText.TimePositionTooltip(_time.IsPinned, IsRecording)">
+            @if (_time.TickSeq is { } pinnedTick)
+            {
+                <span class="toolbar-time-tick">@UiText.TimePositionPinned(pinnedTick)</span>
+                @if (_time.At is { } pinnedAt)
+                {
+                    <span class="toolbar-time-clock">@UiText.TimePositionClock(pinnedAt)</span>
+                }
+                @* The distance and the remaining window change every frame. Both are in boxes with reserved width, so that differences in glyph width do not make the total width jitter. *@
+                @if (_time.Behind is { } behind)
+                {
+                    <span class="toolbar-time-behind">@UiText.TimePositionBehind(behind, IsRecording)</span>
+                }
+                @if (_time.WindowLeft is { } windowLeft)
+                {
+                    <span class="toolbar-time-window" data-window-left="@((long)windowLeft.TotalSeconds)">@UiText.TimePositionWindowLeft(windowLeft)</span>
+                }
+            }
+            else
+            {
+                @UiText.TimePositionLatest(IsRecording)
+            }
+        </span>
+        @* The way back to latest (only while pinned). The same word and meaning as Latest in the Timeline (position in time to latest, releasing the pin). *@
+        @if (_time.IsPinned)
+        {
+            <ToolButton data-toolbar-action="latest" WayBack="ToolButtonWayBack.Ordinary" title="@UiText.TimelineLatestTooltip(true, IsRecording)" OnClick="Focus.ReturnToLatest">@UiText.TimelineLatest(IsRecording)</ToolButton>
+        }
+    </span>
+    <span class="toolbar-spacer"></span>
+    @* The entry to quick jump. In the form of a search box, with the keyboard shortcut beside it (ShortcutKeys catches the key). *@
+    <button type="button"
+            class="toolbar-goto"
+            data-toolbar-action="quick-jump"
+            data-expanded="@(_quickJumpOpen ? "true" : "false")"
+            title="@UiText.QuickJumpTooltip"
+            @onclick="OpenQuickJump">
+        <Icon Name="IconName.Search" />
+        <span class="toolbar-goto-text">@UiText.QuickJumpOpen</span>
+        <span class="toolbar-goto-key">@UiText.QuickJumpShortcut</span>
+    </button>
+    <span class="toolbar-spacer"></span>
+    <span class="toolbar-group" data-toolbar-group="panes">
+        <span class="toolbar-group-name" title="@UiText.ToolbarGroupPanesTooltip">@UiText.ToolbarGroupPanes</span>
+        @* Switching the arrangement (joined form, because one is chosen). The chosen one has the mark. Does not change the Focus. *@
+        <SegmentedChoice TValue="PaneArrangement"
+                         Options="PaneArrangements.All"
+                         Value="ArrangementState.Selected"
+                         Label="arrangement => UiText.ArrangementLabel(arrangement.Name)"
+                         OptionAttributes="ArrangementAttributes"
+                         OnSelect="ArrangementState.Select" />
+    </span>
+    @* Menu of rarely used operations. Closes on a click outside or on choosing an item. Outside the groups, because it acts on the whole app (About, stop), not on the panes. *@
+    <span class="toolbar-menu">
+        <IconButton data-toolbar-action="menu"
+                    data-expanded="@(_menuOpen ? "true" : "false")"
+                    title="@UiText.ToolbarMenu"
+                    OnClick="() => _menuOpen = !_menuOpen">
+            <Icon Name="IconName.Ellipsis" Label="@UiText.ToolbarMenu" />
+        </IconButton>
+        @if (_menuOpen)
+        {
+            <span class="toolbar-menu-backdrop" @onclick="() => _menuOpen = false"></span>
+            <span class="toolbar-menu-list" data-toolbar-menu="open" role="menu">
+                @* Shown here only when the arrangement switch is hidden because it is narrow (CSS decides by width). *@
+                <span class="toolbar-menu-arrangements">
+                    @foreach (var arrangement in PaneArrangements.All)
+                    {
+                        <MenuItem role="menuitemradio"
+                                aria-checked="@(arrangement == ArrangementState.Selected ? "true" : "false")"
+                                data-toolbar-action="arrangement-menu"
+                                data-arrangement="@arrangement.Name"
+                                  OnClick="() => SelectArrangementFromMenu(arrangement)">@UiText.ArrangementLabel(arrangement.Name)</MenuItem>
+                    }
+                    <span class="toolbar-menu-separator"></span>
+                </span>
+                <MenuItem data-toolbar-action="about" OnClick="OpenAbout">@UiText.AboutOpen</MenuItem>
+                <span class="toolbar-menu-separator"></span>
+                @* Stops the debugger itself (closing the tab leaves it running, so this is the way to stop it from the screen). Asks for confirmation. Not clickable after the request.
+                   It cannot be undone once clicked, so it is deep in the menu, in the danger color. *@
+                <MenuItem Danger="true"
+                        data-toolbar-action="stop"
+                        data-stop-requested="@(_stopRequested ? "true" : null)"
+                        data-stop-unavailable="@(_stopUnavailable ? "true" : null)"
+                        disabled="@_stopRequested"
+                        title="@StopTitle"
+                          OnClick="ConfirmStop">@UiText.StopDebuggerMenuItem</MenuItem>
+            </span>
+        }
+    </span>
+</div>
+@if (_stopConfirming)
+{
+    <ConfirmOverlay Message="@UiText.StopDebuggerConfirm"
+                    ConfirmLabel="@UiText.StopDebugger"
+                    CancelLabel="@UiText.ConfirmCancel"
+                    OnConfirm="StopDebugger"
+                    OnCancel="() => _stopConfirming = false" />
+}
+@if (_recordingsOpen)
+{
+    @* Catches only the list, so that the toolbar and the way to close remain even if the list cannot be drawn. *@
+    <div class="toolbar-recordings">
+        <ModalFrame Label="@UiText.RecordingsTitle" OnDismiss="CloseRecordings" data-recordings="open">
+            <div class="toolbar-recordings-header">
+                <span class="toolbar-recordings-title">@UiText.RecordingsTitle</span>
+                <IconButton data-recordings-action="close" title="@UiText.RecordingsClose" OnClick="CloseRecordings">
+                    <Icon Name="IconName.Close" Label="@UiText.RecordingsClose" />
+                </IconButton>
+            </div>
+            <div class="toolbar-recordings-body">
+                <PaneErrorBoundary Name="Recordings">
+                    <RecordingsListView Rows="_rows"
+                                        IsRtdRootAvailable="@Store.RtdRoot.IsAvailable"
+                                        Usage="Store.OpenedRecordingUsage"
+                                        IsListStale="@Store.RecordingsRefreshFailed"
+                                        OpenFailedText="@OpenFailedText"
+                                        SelectedRecordingIds="_selected"
+                                        NewLabel="@UiText.RecordingNew"
+                                        NewTooltip="@UiText.RecordingNewTooltip"
+                                        IsDeleting="@_deleting"
+                                        DeleteFailedText="@_deleteFailedText"
+                                        SelectLabel="@UiText.RecordingSelect"
+                                        SelectAllLabel="@UiText.RecordingSelectAll"
+                                        DeleteLabel="UiText.RecordingsDelete"
+                                        DeleteTooltip="@UiText.RecordingsDeleteTooltip"
+                                        CannotDeleteTooltip="CannotDeleteTooltip"
+                                        OnToggleSelect="ToggleSelect"
+                                        OnToggleSelectAll="ToggleSelectAll"
+                                        OnDelete="ConfirmDelete"
+                                        PendingRecordingIds="_pending"
+                                        IsRefreshing="@_refreshing"
+                                        ListStaleText="@UiText.RecordingListStale"
+                                        LimitReachedText="UiText.RecordingLimitReached"
+                                        UsageText="UiText.RecordingUsage"
+                                        RefreshLabel="@UiText.RecordingsRefresh"
+                                        RefreshTooltip="@UiText.RecordingsRefreshTooltip"
+                                        UnavailableText="@UiText.RecordingsUnavailable"
+                                        EmptyText="@UiText.RecordingsEmpty"
+                                        FrozenAtText="FrozenAtText"
+                                        EnterTooltip="@UiText.RecordingEnterTooltip"
+                                        CloseLabel="@UiText.RecordingClose"
+                                        CloseTooltip="@UiText.RecordingCloseTooltip"
+                                        RunSummary="UiText.RecordingRunSummary"
+                                        RunTicksText="UiText.RecordingRunTicks"
+                                        PreviewFirstLabel="@UiText.RecordingPreviewFirst"
+                                        PreviewLastLabel="@UiText.RecordingPreviewLast"
+                                        HasScreenshotsLabel="@UiText.RecordingHasScreenshots"
+                                        PreviewOtherRunsText="UiText.RecordingPreviewOtherRuns"
+                                        UnreadableText="UiText.RecordingUnreadable"
+                                        UnreadableGroupText="UiText.RecordingsUnreadableGroup"
+                                        NotFrozenTitle="UiText.RecordingNotFrozenTitle"
+                                        OnEnter="EnterRowAsync"
+                                        OnClose="CloseRecording"
+                                        OnRefresh="RefreshRecordingsAsync" />
+                </PaneErrorBoundary>
+            </div>
+        </ModalFrame>
+    </div>
+}
+@if (_recordingsOpen && _deleteConfirming)
+{
+    @* After the list in the document, so that it is drawn over the list. *@
+    <div data-recordings-delete-confirm>
+        <ConfirmOverlay Message="@DeleteConfirmText"
+                        ConfirmLabel="@UiText.RecordingsDeleteConfirmButton"
+                        CancelLabel="@UiText.ConfirmCancel"
+                        OnConfirm="DeleteSelectedAsync"
+                        OnCancel="() => _deleteConfirming = false" />
+    </div>
+}
+@if (_capturingAt is { } capturingAt && _capturing.Runs > 0)
+{
+    <Popover Label="@UiText.CapturingListLabel" X="capturingAt.X" Y="capturingAt.Y" data-capturing-list OnDismiss="CloseCapturing">
+        <div class="capturing">
+            <div class="capturing-heading">@UiText.CapturingListHeading</div>
+            @foreach (var row in _capturing.Rows)
+            {
+                var target = new ScreenshotOperationTarget(row.ProjectStableKey);
+                <div class="capturing-row" data-capturing-run="@row.RunId" data-capturing-project="@row.ProjectStableKey">
+                    <span class="capturing-run">@row.RunLabel</span>
+                    <span class="capturing-project">@row.ProjectStableKey</span>
+                    <span class="capturing-target" title="@row.WindowTitle">@row.TargetText</span>
+                    <ToolButton data-capturing-action="target"
+                                title="@UiText.CapturingTargetTooltip"
+                                OnClick="() => ChooseCapturingTarget(row)">@UiText.CapturingTarget</ToolButton>
+                    <ToolButton data-capturing-action="remove"
+                                Danger="true"
+                                Pending="Operations.IsPending(target)"
+                                disabled="@Operations.IsPending(target)"
+                                title="@UiText.CapturingRemoveTooltip(row.ProjectStableKey)"
+                                OnClick="() => RemoveCapturingAsync(target)">@UiText.CapturingRemove</ToolButton>
+                </div>
+            }
+            <div class="capturing-note">@UiText.CapturingListNote</div>
+        </div>
+    </Popover>
+}
+<ShortcutKeys OnQuickJump="OpenQuickJump" />
+@if (_quickJumpOpen)
+{
+    <QuickJumpPalette Title="@UiText.QuickJumpTitle"
+                      Placeholder="@UiText.QuickJumpPlaceholder"
+                      EmptyText="@(_quickJumpRun is null ? UiText.QuickJumpNoRun : UiText.QuickJumpNoMatch)"
+                      HeatTitle="@UiText.HeatTooltip"
+                      Query="@_quickJumpQuery"
+                      OnQueryChanged="ChangeQuickJumpQuery"
+                      Count="_quickJumpMatches.Count"
+                      ItemAt="QuickJumpRowAt"
+                      ActiveIndex="_quickJumpActive"
+                      OnMoveActive="MoveQuickJumpActive"
+                      OnConfirm="ConfirmQuickJump"
+                      OnDismiss="CloseQuickJump" />
+}
+@if (_aboutOpen)
+{
+    <AboutOverlay Title="@UiText.ApplicationTitle"
+                  License="@UiText.AboutLicense"
+                  NoticesFileHint="@UiText.AboutNoticesFileHint"
+                  CloseLabel="@UiText.AboutClose"
+                  OnClose="() => _aboutOpen = false" />
+}
+
+@code {
+    private RenderScheduler _render = default!;
+    private TimePositionView _time = TimePositionView.Latest;
+    private bool _aboutOpen;
+    private bool _recordingsOpen;
+    private IReadOnlyList<RecordingRow> _rows = [];
+
+    // Freeze request in progress and the mark for not delivered. Not facts, so not put in the store.
+    private bool _freezePending;
+    private bool _freezeFailed;
+
+    // Recordings saved since the list was last opened in this window: the ids the last listing had (null until the list has been read),
+    // those not yet seen in the list (the count on the segment), and those the open list marks as new.
+    private HashSet<string>? _knownRecordingIds;
+    private readonly HashSet<string> _newRecordingIds = [];
+    private readonly HashSet<string> _newInOpenList = [];
+
+    private bool IsRecording => Focus.Mode == FocusMode.Recording;
+
+    /// <summary>
+    /// Takes in a listing. What it has beyond the previous listing is new, whoever saved it (this window, another window, or the Control API).
+    /// The first listing is the baseline. An unread list is not one (the first Freeze of someone with no Recordings would enter it).
+    /// </summary>
+    private void ObserveRecordings()
+    {
+        if (!Store.HasListedRecordings)
+        {
+            return;
+        }
+
+        var ids = Store.Recordings.Select(recording => recording.RecordingId).ToHashSet();
+        if (_knownRecordingIds is { } known)
+        {
+            _newRecordingIds.UnionWith(ids.Where(id => !known.Contains(id)));
+        }
+
+        _knownRecordingIds = ids;
+        _newRecordingIds.IntersectWith(ids);
+        if (_recordingsOpen)
+        {
+            // Seen in the list from now on: the segment stops counting them, and the rows keep the mark until the list closes.
+            _newInOpenList.UnionWith(_newRecordingIds);
+            _newRecordingIds.Clear();
+        }
+    }
+
+    // The runs being captured now, and where the list was opened (null if closed).
+    private CapturingView _capturing = CapturingView.None;
+    private (double X, double Y)? _capturingAt;
+
+    // The recording shown in the Recording segment (the one being viewed, or else the last viewed).
+    private string? _lastRecordingId;
+
+    private static readonly FocusMode[] ModeOptions = [FocusMode.Live, FocusMode.Recording];
+
+    // Recordings with a request in progress in the list (prevents double clicks, and data-pending), and the response for failing to open (with the reason). Not facts, so not put in the store.
+    private readonly HashSet<string> _pending = [];
+    private bool _refreshing;
+    private RecordingOpenResult? _openFailure;
+
+    // Whether the menu of rarely used operations is open.
+    private bool _menuOpen;
+
+    // The confirmation dialog for stopping, and the marks for after the request / not accepted. Not facts, so not put in the store.
+    private bool _stopConfirming;
+    private bool _stopRequested;
+    private bool _stopUnavailable;
+
+    private string StopTitle => _stopRequested ? UiText.StopDebuggerRequested : _stopUnavailable ? UiText.StopDebuggerUnavailable : UiText.StopDebuggerTooltip;
+
+    private IReadOnlyDictionary<string, object> ArrangementAttributes(PaneArrangement arrangement) =>
+        new Dictionary<string, object>
+        {
+            ["data-toolbar-action"] = "arrangement",
+            ["data-arrangement"] = arrangement.Name,
+            ["title"] = UiText.ArrangementTooltip(arrangement.Name),
+        };
+
+    // While in a Recording, LIVE is the way back.
+    private ToolButtonWayBack ModeWayBack(FocusMode mode) =>
+        mode == FocusMode.Live && Focus.Mode == FocusMode.Recording ? ToolButtonWayBack.Emphasized : ToolButtonWayBack.None;
+
+    private IReadOnlyDictionary<string, object> ModeAttributes(FocusMode mode) => mode == FocusMode.Live
+        ? new Dictionary<string, object> { ["data-toolbar-action"] = "live", ["title"] = UiText.ModeLiveTooltip }
+        : new Dictionary<string, object>
+        {
+            ["data-toolbar-action"] = "recordings",
+            ["data-expanded"] = _recordingsOpen ? "true" : "false",
+            ["title"] = UiText.ModeRecordingTooltip,
+        };
+
+    // The marks (● ■) are outside the text. When narrow, the text of Recording is hidden, leaving only the mark and ▾.
+    private RenderFragment ModeContent(FocusMode mode) => mode == FocusMode.Live
+        ? @<span class="toolbar-mode toolbar-mode-live"><span class="toolbar-mode-glyph" aria-hidden="true">●</span>@UiText.ModeLive</span>
+        : @<span class="toolbar-mode toolbar-mode-recording"><span class="toolbar-mode-glyph" aria-hidden="true">■</span><span class="toolbar-mode-label">@UiText.ModeRecording(RecordingLabel)</span>@if (_newRecordingIds.Count > 0)
+            {
+                <span class="toolbar-mode-new"><Badge Kind="BadgeKind.New" data-new-recordings="@_newRecordingIds.Count" title="@UiText.RecordingsNewTooltip(_newRecordingIds.Count)">@UiText.RecordingsNew(_newRecordingIds.Count)</Badge></span>
+            }<Icon Name="IconName.ChevronDown" /></span>;
+
+    // The freeze time of the recording being viewed (or else the last viewed). Looked up from the list or the loaded snapshot.
+    private string? RecordingLabel
+    {
+        get
+        {
+            var id = Focus.Mode == FocusMode.Recording ? Focus.RecordingId : _lastRecordingId;
+            if (id is null)
+            {
+                return null;
+            }
+
+            var frozenAt = Store.Recordings.FirstOrDefault(recording => recording.RecordingId == id)?.FrozenAt
+                ?? (Store.OpenedRecording is { } opened && opened.RecordingId == id ? opened.Summary.FrozenAt : null);
+            return frozenAt is { } at ? FrozenAtText(at) : null;
+        }
+    }
+
+    /// <summary>Text of the freeze time (the same in the segment and the first column of the list). Time only if it is today.</summary>
+    private string FrozenAtText(DateTimeOffset frozenAt)
+    {
+        var local = TimeZoneInfo.ConvertTime(frozenAt, Clock.LocalTimeZone);
+        var today = TimeZoneInfo.ConvertTime(Clock.GetUtcNow(), Clock.LocalTimeZone);
+        return UiText.RecordingFrozenAt(local, local.Date == today.Date);
+    }
+
+    private Task SelectModeAsync(FocusMode mode)
+    {
+        if (mode == FocusMode.Live)
+        {
+            ViewLive();
+            return Task.CompletedTask;
+        }
+
+        return OpenRecordingsAsync();
+    }
+
+    private string FreezeState => _freezePending ? "saving" : "idle";
+
+    private string FreezeLabel => _freezePending ? UiText.FreezeSaving : UiText.Freeze;
+
+    private string FreezeTitle =>!Store.RtdRoot.IsAvailable ? UiText.FreezeUnavailable : _freezeFailed ? UiText.FreezeFailed : UiText.FreezeTooltip;
+
+    private string? OpenFailedText => _openFailure switch
+    {
+        null => null,
+        RecordingOpenResult.LimitReached => UiText.RecordingOpenLimitReached(Store.OpenedRecordingUsage.Limit),
+        _ => UiText.RecordingOpenFailed,
+    };
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        ArrangementState.Changed += OnFocusChanged;
+        Operations.Changed += OnFocusChanged;
+        ObserveRecordings();
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        _previewsLoading?.Cancel();
+        _previewsLoading?.Dispose();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        ArrangementState.Changed -= OnFocusChanged;
+        Operations.Changed -= OnFocusChanged;
+    }
+
+    private void Rebuild()
+    {
+        _time = TimePositionProjection.Build(Store, Focus);
+        _capturing = CapturingProjection.Build(Store.Runs, Store.ObservationConfiguration.Snapshot.Accepted);
+        if (_capturing.Runs == 0)
+        {
+            // Nothing is captured any more (the last one was removed, or its run ended), so the list has nothing to show.
+            _capturingAt = null;
+        }
+
+        if (Focus.Mode == FocusMode.Recording && Focus.RecordingId is { } recordingId)
+        {
+            _lastRecordingId = recordingId;
+        }
+
+        // Rows of the list are built only while the dialog is open (while closed, they are not built and thrown away on every tick's re-render).
+        _rows = _recordingsOpen ? BuildRows() : [];
+        // A row that went away, was loaded here, or started being written is no longer chosen.
+        _selected.IntersectWith(_rows.Where(row => row.CanDelete).Select(row => row.RecordingId));
+        if (_quickJumpOpen)
+        {
+            RebuildQuickJump();
+        }
+    }
+
+    // Quick jump: candidates are rebuilt only when the run or the set of projects changes, and matching is redone only when the candidates or the input change.
+    // Heat is read every time a row is drawn (matching is not redone on every tick's re-render).
+    private bool _quickJumpOpen;
+    private string? _quickJumpQuery;
+    private RunState? _quickJumpRun;
+    private (string? RecordingId, Guid? RunId, int Projects)? _quickJumpCandidatesKey;
+    private IReadOnlyList<QuickJumpCandidate> _quickJumpCandidates = [];
+    private IReadOnlyList<QuickJumpMatch> _quickJumpMatches = [];
+    private int _quickJumpActive;
+
+    private void RebuildQuickJump()
+    {
+        _quickJumpRun = Focus.RunId is { } runId ? FocusRuns.Of(Store, Focus).FindRun(runId) : null;
+        (string? RecordingId, Guid? RunId, int Projects) key = (Focus.RecordingId, _quickJumpRun?.RunId, _quickJumpRun?.Projects.Count ?? 0);
+        if (_quickJumpCandidatesKey == key)
+        {
+            return;
+        }
+
+        _quickJumpCandidatesKey = key;
+        _quickJumpCandidates = _quickJumpRun is null ? [] : QuickJumpProjection.Candidates(_quickJumpRun);
+        MatchQuickJump();
+    }
+
+    private void MatchQuickJump()
+    {
+        _quickJumpMatches = QuickJumpProjection.Match(_quickJumpCandidates, _quickJumpQuery);
+        _quickJumpActive = 0;
+    }
+
+    private QuickJumpRow QuickJumpRowAt(int index) => QuickJumpProjection.Row(index, _quickJumpMatches[index], _quickJumpRun, index == _quickJumpActive);
+
+    private void OpenQuickJump()
+    {
+        if (_quickJumpOpen)
+        {
+            return;
+        }
+
+        _quickJumpOpen = true;
+        _quickJumpQuery = null;
+        _quickJumpCandidatesKey = null;
+        RebuildQuickJump();
+        StateHasChanged();
+    }
+
+    private void CloseQuickJump()
+    {
+        _quickJumpOpen = false;
+        _quickJumpQuery = null;
+        _quickJumpRun = null;
+        _quickJumpCandidatesKey = null;
+        _quickJumpCandidates = [];
+        _quickJumpMatches = [];
+    }
+
+    private void ChangeQuickJumpQuery(string? query)
+    {
+        _quickJumpQuery = query;
+        MatchQuickJump();
+    }
+
+    private void MoveQuickJumpActive(int delta)
+    {
+        if (_quickJumpMatches.Count > 0)
+        {
+            _quickJumpActive = Math.Clamp(_quickJumpActive + delta, 0, _quickJumpMatches.Count - 1);
+        }
+    }
+
+    /// <summary>Commit: makes the file or method the Focus and closes (the same port as selecting in Explorer / Methods). Code scrolls following the Focus change.</summary>
+    private void ConfirmQuickJump(int index)
+    {
+        if (_quickJumpRun is { } run && (uint)index < (uint)_quickJumpMatches.Count)
+        {
+            var candidate = _quickJumpMatches[index].Candidate;
+            CloseQuickJump();
+            if (candidate.MethodIndex is { } methodIndex)
+            {
+                Focus.SelectMethod(run.RunId, candidate.BuildId, candidate.FileIndex, methodIndex);
+            }
+            else
+            {
+                Focus.SelectFile(run.RunId, candidate.BuildId, candidate.FileIndex);
+            }
+        }
+    }
+
+    private IReadOnlyList<RecordingRow> BuildRows()
+    {
+        var viewingRecordingId = Focus.Mode == FocusMode.Recording ? Focus.RecordingId : null;
+        return RecordingsProjection.Build(Store.Recordings, Store.UnreadableRecordings, Store.OpenedRecording?.RecordingId, viewingRecordingId, _previews, _newInOpenList);
+    }
+
+    // Deleting from the list: the ids chosen (only rows that can be deleted stay chosen), the confirmation, the deletion in progress, and the text for those not deleted.
+    private readonly HashSet<string> _selected = [];
+    private bool _deleteConfirming;
+    private bool _deleting;
+    private string? _deleteFailedText;
+
+    private string CannotDeleteTooltip(RecordingRow row) =>
+        row.Unreadable == UnreadableRecordingReason.Writing ? UiText.RecordingCannotDeleteWriting : UiText.RecordingCannotDeleteOpened;
+
+    private IReadOnlyList<RecordingRow> SelectedRows => [.. _rows.Where(row => row.CanDelete && _selected.Contains(row.RecordingId))];
+
+    private void ToggleSelect(RecordingRow row)
+    {
+        if (!_selected.Remove(row.RecordingId) && row.CanDelete)
+        {
+            _selected.Add(row.RecordingId);
+        }
+    }
+
+    private void ToggleSelectAll(bool all)
+    {
+        _selected.Clear();
+        if (all)
+        {
+            _selected.UnionWith(_rows.Where(row => row.CanDelete).Select(row => row.RecordingId));
+        }
+    }
+
+    private void ConfirmDelete()
+    {
+        _deleteFailedText = null;
+        _deleteConfirming = SelectedRows.Count > 0;
+    }
+
+    // The rows are newest first, so the first and the last with a time are the newest and the oldest.
+    private string DeleteConfirmText
+    {
+        get
+        {
+            var rows = SelectedRows;
+            var times = rows.Where(row => row.FrozenAt is not null).Select(row => FrozenAtText(row.FrozenAt!.Value)).ToList();
+            return UiText.RecordingsDeleteConfirm(
+                rows.Count,
+                times.Count > 0 ? times[0] : null,
+                times.Count > 1 ? times[^1] : null,
+                rows.Count(row => row.Unreadable is not null));
+        }
+    }
+
+    // One request per Recording, in order (the debugger checks each: loaded in another window, being written, or gone). The list is reread once at the end.
+    private async Task DeleteSelectedAsync()
+    {
+        _deleteConfirming = false;
+        var ids = SelectedRows.Select(row => row.RecordingId).ToList();
+        if (ids.Count == 0 || _deleting)
+        {
+            return;
+        }
+
+        _deleting = true;
+        var notDeleted = 0;
+        var listIsStale = false;
+        try
+        {
+            foreach (var recordingId in ids)
+            {
+                RecordingDeleteResult result;
+                try
+                {
+                    result = await Store.DeleteRecordingAsync(recordingId);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogWarning(ex, "Recording could not be deleted: {RecordingId}", recordingId);
+                    result = RecordingDeleteResult.Failed;
+                }
+
+                // A delete that succeeds is told to every window by the debugger. Any other result means the list shown differs from the disk.
+                listIsStale |= result != RecordingDeleteResult.Deleted;
+
+                // One that is already gone is what was asked for.
+                if (result is RecordingDeleteResult.Deleted or RecordingDeleteResult.NotFound)
+                {
+                    _selected.Remove(recordingId);
+                    _previews.Remove(recordingId);
+                    _previewsAsked.Remove(recordingId);
+                }
+                else
+                {
+                    notDeleted++;
+                }
+            }
+        }
+        finally
+        {
+            _deleting = false;
+            _deleteFailedText = notDeleted > 0 ? UiText.RecordingsDeleteFailed(notDeleted, ids.Count) : null;
+        }
+
+        if (listIsStale)
+        {
+            await RefreshRecordingsAsync();
+        }
+        else
+        {
+            StateHasChanged();
+        }
+    }
+
+    // The first and last screens read so far (a saved Recording does not change, so they are kept while this pane lives), the ids already asked for, and the reading in progress.
+    // Read after the list is shown, newest first, so that opening the list does not wait for the images. The number is bounded: the rest of a long list shows only the camera.
+    private const int PreviewLimit = 100;
+    private readonly Dictionary<string, RecordingPreviewImages> _previews = [];
+    private readonly HashSet<string> _previewsAsked = [];
+    private CancellationTokenSource? _previewsLoading;
+
+    private async Task LoadPreviewsAsync()
+    {
+        _previewsLoading?.Cancel();
+        _previewsLoading?.Dispose();
+        var loading = _previewsLoading = new CancellationTokenSource();
+        var wanted = Store.Recordings
+            .Reverse()
+            .Take(PreviewLimit)
+            .Where(recording => RecordingsProjection.HasScreenshots(recording) && !_previewsAsked.Contains(recording.RecordingId))
+            .Select(recording => recording.RecordingId)
+            .ToList();
+        try
+        {
+            foreach (var recordingId in wanted)
+            {
+                if (loading.IsCancellationRequested || !_recordingsOpen)
+                {
+                    return;
+                }
+
+                _previewsAsked.Add(recordingId);
+                if (await Store.GetRecordingPreviewAsync(recordingId, loading.Token) is { } preview)
+                {
+                    _previews[recordingId] = RecordingsProjection.Images(preview);
+                    _render.Request();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The list was closed or reread while reading.
+        }
+        catch (Exception ex)
+        {
+            // The images only help to tell the rows apart; the list works without them.
+            Log.LogWarning(ex, "Reading recording previews failed.");
+        }
+    }
+
+    // A listing can arrive from another window's reread too. It is taken in on the render thread.
+    private volatile bool _recordingsListed;
+
+    private void OnStoreChanged(ObservationChange change)
+    {
+        if (change.Kind == ObservationChangeKind.RecordingsListed)
+        {
+            _recordingsListed = true;
+        }
+
+        _render.Request();
+    }
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        if (_recordingsListed)
+        {
+            _recordingsListed = false;
+            ObserveRecordings();
+        }
+
+        Rebuild();
+        StateHasChanged();
+    }
+
+    // Rereads on opening (also picks up Recordings not saved from this pane, such as a Freeze by AI). The response for failing to open is from the previous time it was open, so it is discarded.
+    private Task OpenRecordingsAsync()
+    {
+        _recordingsOpen = true;
+        _openFailure = null;
+        Rebuild();
+        return RefreshRecordingsAsync();
+    }
+
+    private void OpenCapturing(MouseEventArgs args) => _capturingAt = (args.ClientX, args.ClientY);
+
+    private void CloseCapturing() => _capturingAt = null;
+
+    // `Target…`: the list gives way to the dialog for choosing the target (the same dialog as the `Screenshot` row of the Observation Sets pane).
+    private void ChooseCapturingTarget(CapturingRow row)
+    {
+        _capturingAt = null;
+        Operations.OpenScreenshot(row.ProjectStableKey, RequestOrigin.StatusBar);
+    }
+
+    // `Remove`: not confirmed, as in the menu of the `Screenshot` row (choosing the row here is the choice, and it can be placed again in the same form).
+    // The list stays open; the row goes away when the capture stops, and the mark with the last row.
+    private Task RemoveCapturingAsync(ScreenshotOperationTarget target) =>
+        Operations.RunAsync(target, OperationKind.RemoveScreenshot, RequestOrigin.StatusBar, 0, 0);
+
+    private void CloseRecordings()
+    {
+        _recordingsOpen = false;
+        _rows = [];
+        _previewsLoading?.Cancel();
+        _selected.Clear();
+        _deleteConfirming = false;
+        _deleteFailedText = null;
+        _newInOpenList.Clear();
+    }
+
+    /// <summary>Requests Freeze. The list is not reread here: the debugger tells every window that the Recordings changed, and the store rereads. Does not open it (opening is an operation of the Recordings list).</summary>
+    private async Task FreezeAsync()
+    {
+        if (_freezePending || !Store.RtdRoot.IsAvailable)
+        {
+            return;
+        }
+
+        _freezePending = true;
+        _freezeFailed = false;
+        try
+        {
+            var frozen = await Requests.FreezeAsync();
+            if (frozen is null)
+            {
+                _freezeFailed = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Freeze request failed.");
+            _freezeFailed = true;
+        }
+        finally
+        {
+            _freezePending = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SelectArrangementFromMenu(PaneArrangement arrangement)
+    {
+        _menuOpen = false;
+        ArrangementState.Select(arrangement);
+    }
+
+    private void OpenAbout()
+    {
+        _menuOpen = false;
+        _aboutOpen = true;
+    }
+
+    private void ConfirmStop()
+    {
+        _menuOpen = false;
+        _stopConfirming = true;
+    }
+
+    /// <summary>After confirmation, requests stopping the debugger itself. Stopping also disconnects the screen, so the response changes only the marks on the screen.</summary>
+    private async Task StopDebugger()
+    {
+        if (_stopRequested)
+        {
+            return;
+        }
+
+        _stopConfirming = false;
+        _stopRequested = true;
+        StateHasChanged();
+        // Requested outside the circuit. A host that starts stopping tries to close this circuit, so if requested on the circuit, the requester would block that completion and stopping would be delayed by several seconds.
+        if (!await Task.Run(Requests.RequestShutdown))
+        {
+            _stopRequested = false;
+            _stopUnavailable = true;
+        }
+    }
+
+    private async Task RefreshRecordingsAsync()
+    {
+        if (_refreshing || !Store.RtdRoot.IsAvailable)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            await Store.RefreshRecordingsAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // The store turns a failed reread into state (notice bar) and a log. Only cancellation comes here.
+        }
+        finally
+        {
+            _refreshing = false;
+            StateHasChanged();
+        }
+
+        ObserveRecordings();
+        Rebuild();
+        StateHasChanged();
+
+        // After the rows are shown (the images arrive one row at a time).
+        await LoadPreviewsAsync();
+    }
+
+    /// <summary>A row was clicked: enters without reloading if already loaded, otherwise loads and enters (only closes the list if the destination is the recording being viewed).</summary>
+    private Task EnterRowAsync(RecordingRow row)
+    {
+        _openFailure = null;
+        if (row.IsOpened)
+        {
+            EnterOpenedRecording(row.RecordingId);
+            return Task.CompletedTask;
+        }
+
+        return OpenRecordingAsync(row.RecordingId);
+    }
+
+    /// <summary>Open: once the store sets the snapshot, enters that Recording and closes the list. If it cannot be opened, opens the list and tells it in the notice bar.</summary>
+    private async Task OpenRecordingAsync(string recordingId)
+    {
+        if (!_pending.Add(recordingId))
+        {
+            return;
+        }
+
+        _openFailure = null;
+        try
+        {
+            var result = await Store.OpenRecordingAsync(recordingId);
+            if (result != RecordingOpenResult.Opened)
+            {
+                _openFailure = result;
+                // Opens the list so that the notice bar with the reason is visible, also when it could not be opened right after Freeze.
+                _recordingsOpen = true;
+                Rebuild();
+                return;
+            }
+
+            EnterOpenedRecording(recordingId);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Recording could not be opened: {RecordingId}", recordingId);
+            _openFailure = RecordingOpenResult.Unavailable;
+            _recordingsOpen = true;
+            Rebuild();
+        }
+        finally
+        {
+            _pending.Remove(recordingId);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Returns to LIVE. The carry-over rules decide the place, and the pinned tick is also carried over if it is the same run. If already in LIVE, only closes without changing the Focus.</summary>
+    private void ViewLive()
+    {
+        _openFailure = null;
+        if (Focus.Mode != FocusMode.Live)
+        {
+            var place = FocusCarryOver.Carry(Store, Store.Runs, Focus);
+            Focus.ReturnToLive(place.RunId, place.BuildId, place.FileIndex, place.MethodIndex, place.StatementId, FocusCarryOver.CarryTick(place, Focus), FocusCarryOver.CarryNode(place, Focus), FocusCarryOver.CarryHit(place, Focus));
+        }
+
+        CloseRecordings();
+    }
+
+    /// <summary>Moves the Focus to the loaded Recording and closes the list (the place follows the carry-over rules. The pinned tick is also carried over if the run is the same at the destination; without one, the end = the Seek Policy decides).</summary>
+    private void EnterOpenedRecording(string recordingId)
+    {
+        if (Store.OpenedRecording is not { } opened || opened.RecordingId != recordingId)
+        {
+            return;
+        }
+
+        var place = FocusCarryOver.Carry(opened, Store.Runs, Focus);
+        Focus.EnterRecording(recordingId, place.RunId, place.BuildId, place.FileIndex, place.MethodIndex, place.StatementId, FocusCarryOver.CarryTick(place, Focus), FocusCarryOver.CarryNode(place, Focus), FocusCarryOver.CarryHit(place, Focus));
+        CloseRecordings();
+    }
+
+    // Closes it. If it is being viewed, the Seek Policy returns to LIVE.
+    private void CloseRecording(RecordingRow row)
+    {
+        _openFailure = null;
+        Store.CloseRecording(row.RecordingId);
+    }
+}

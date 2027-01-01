@@ -1,0 +1,15 @@
+@page "/"
+
+<PageTitle>BlazorWasmSample (debuggee)</PageTitle>
+
+<h1>BlazorWasmSample (debuggee)</h1>
+
+<p>The buttons and the automatic loop call CounterService / SampleLibrary through Home.razor.cs.</p>
+
+<p>Count: @(Counter?.Count ?? 0) / Tick: @(Counter?.Tick ?? 0)</p>
+<p>Last action: @_lastAction</p>
+
+<button @onclick="OnIncrementClicked">+1</button>
+<button @onclick="OnAddTenClicked">+10 (async)</button>
+<button @onclick="OnResetClicked">Reset</button>
+<button @onclick="OnToggleLoopClicked">@(_looping ? "Stop automatic loop" : "Start automatic loop")</button>

@@ -1,0 +1,178 @@
+<Project>
+
+  <!--
+    ============================================================================
+    RealtimeDebugger build-time instrumentation targets
+
+    ■ What this is (abstract level)
+      An MSBuild extension that steps into the build of a debuggee (the app to instrument)
+      to "rewrite the intermediate output of the compiler (the DLL and PDB in obj) in place into one with probes".
+      Source files are not touched. Only the DLL / PDB in obj are rewritten, and those are copied to bin
+      (the same form as Fody; the ref assembly is not touched).
+
+      It works by being imported from Directory.Build.targets or the like of the debuggee project.
+      Instrumentation happens only when requested (_RtdbActive; decide.targets of the same package decides it together with the output folders).
+      If not requested, nothing is rewritten, and the assemblies of this package (the runtime and Protocol) are not copied to the output.
+      What keeps instrumented and plain outputs apart is in guard.targets.
+
+    ■ Flow of the whole build (execution order)
+      [1] Main compile: the normal CoreCompile outputs the DLL and PDB to obj (this file does nothing)
+      [2] Instrumentation: RtdbInstrumentBuildOutput starts the rewriter immediately after CoreCompile, replaces the DLL and PDB in obj,
+          and embeds the Instrumentation Map (gzip) and the source at that time (zip) in the DLL. The debugger receives these from the debuggee
+      [3] The rest is as usual (copy obj → bin)
+
+    ■ Incremental build
+      Inputs = the DLL and PDB of the intermediate output, Outputs = the stamp in rtdg. The stamp is touched after rewriting,
+      so a rebuild where the compile is skipped also skips the whole of [2]. The Map embedded in the DLL doubles as the "instrumented mark",
+      and even when the stamp is gone (only rtdg was deleted), it is never instrumented twice (the rewriter does not touch the DLL).
+      To instrument again when the rewriter itself changes, the DLL of the rewriter is an additional input of CoreCompile.
+
+    ■ Files placed in obj/.../rtdg/
+      referencelist.txt              : input to [2] (written by this file)
+      instrument.stamp               : completion mark of [2] (for incremental builds)
+      plain/                         : the output from before the rewrite, given to referencing projects that are not instrumented (guard.targets)
+    ============================================================================
+  -->
+
+  <!-- Common properties (fixed at evaluation) -->
+  <PropertyGroup>
+    <!-- Working directory (under obj of the debuggee). All of the "Files placed in obj/.../rtdg/" above are here.
+         Passed to the rewriter as the path of the reference list -->
+    <RtdbWorkDir>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'rtdg'))</RtdbWorkDir>
+    <RtdbStampFile>$(RtdbWorkDir)\instrument.stamp</RtdbStampFile>
+    <!-- Location of the rewriter. When read from the package, it is in tools\ of the same package (decided from the location of this file).
+         Debuggees inside the repository (Debuggees.targets) and self-observation (src/Directory.Build.props) pass it before importing.
+         When changing the TFM of the rewriter (net10.0), also change this and the pack location (RealtimeDebugger.Instrumentation.csproj) -->
+    <RtdbTransformerDll Condition="'$(RtdbTransformerDll)' == ''">$(MSBuildThisFileDirectory)..\tools\net10.0\RealtimeDebugger.Transformation.dll</RtdbTransformerDll>
+    <!-- DLL of the runtime that the inserted code calls. If empty, selected from the references (@(ReferencePath)) ([2] below).
+         Self-observation points directly to the runtime of the stable set here (not put in the references; src/Directory.Build.props) -->
+    <!-- The rewriter is started with `dotnet <dll>` (framework-dependent, so one way regardless of OS; the apphost has a different form per OS).
+         MSBuild running from the dotnet CLI sets its own dotnet in DOTNET_HOST_PATH. If absent, dotnet on PATH. The debuggee side can also override it -->
+    <RtdbDotnetHost Condition="'$(RtdbDotnetHost)' == ''">$(DOTNET_HOST_PATH)</RtdbDotnetHost>
+    <RtdbDotnetHost Condition="'$(RtdbDotnetHost)' == ''">dotnet</RtdbDotnetHost>
+    <!-- The rewriter compiled ahead of time for this OS and CPU, when the package has one (tools\<os>-<cpu>\ next to tools\net10.0\).
+         It skips the JIT, which is most of the time on a small project. Used first; if it cannot run here, the one above is used.
+         RtdbUseNativeTransformer=false always uses the one above -->
+    <_RtdbHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_RtdbHostOs>
+    <_RtdbHostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_RtdbHostOs>
+    <_RtdbNativeExtension Condition="'$(_RtdbHostOs)' == 'win'">.exe</_RtdbNativeExtension>
+    <RtdbNativeTransformer Condition="'$(RtdbNativeTransformer)' == '' and '$(_RtdbHostOs)' != ''">$([System.IO.Path]::GetDirectoryName('$(RtdbTransformerDll)'))\..\$(_RtdbHostOs)-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())\RealtimeDebugger.Transformation$(_RtdbNativeExtension)</RtdbNativeTransformer>
+    <!-- Whether to embed the source at that time (the build snapshot) in the DLL. The Map is embedded even when false.
+         An instrumented DLL is not instrumented again, so a switch takes effect from the next build that recompiles -->
+    <RtdbEmbedSourceSnapshot Condition="'$(RtdbEmbedSourceSnapshot)' == ''">true</RtdbEmbedSourceSnapshot>
+    <!-- Whether to insert the Execution Node wrapper (try / finally at the entry and exit of methods). When false, no nodes are created and hits have no node
+         (for measuring without the cost of the wrapper, and for isolating problems when the wrapper is suspected). A switch takes effect from the next build that recompiles -->
+    <RtdbExecutionNodes Condition="'$(RtdbExecutionNodes)' == ''">true</RtdbExecutionNodes>
+    <!-- false: an importer that read only this file (debuggees inside the repository, self-observation) instruments the output folder it has.
+         Then RtdbInstrument alone decides, and the guards, which assume separated folders, are not read -->
+    <RtdbSeparateOutput Condition="'$(RtdbSeparateOutput)' == ''">true</RtdbSeparateOutput>
+    <_RtdbActive Condition="'$(RtdbSeparateOutput)' != 'true'">$(RtdbInstrument)</_RtdbActive>
+  </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)RealtimeDebugger.Instrumentation.guard.targets" Condition="'$(RtdbSeparateOutput)' == 'true'" />
+
+  <!-- When the rewriter changes, start over from the compile (an instrumented DLL skips a second instrumentation,
+       so a plain DLL is needed to reflect the change of the rewriter). Not included in design-time builds -->
+  <ItemGroup Condition="'$(DesignTimeBuild)' != 'true' and '$(_RtdbActive)' == 'true'">
+    <CustomAdditionalCompileInputs Include="$(RtdbTransformerDll)" />
+  </ItemGroup>
+
+  <!--
+    In a build that did not request it, the assemblies of this package are not put in the output (and deps.json). Code that is not instrumented does not call them, so they are not needed,
+    and nothing of RealtimeDebugger gets mixed into the publish artifacts. deps.json is made from this list, so they are removed from the source list,
+    not from the copy list (ReferenceCopyLocalPaths) (if removed only from the copy list, the names remain in deps.json and the app crashes at startup).
+    General packages that come in transitively (such as Google.Protobuf) are not removed, because the app itself may also use them.
+  -->
+  <Target Name="RtdbExcludeRuntimeWhenNotInstrumenting"
+          AfterTargets="ResolvePackageAssets"
+          Condition="'$(_RtdbActive)' != 'true'">
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'RealtimeDebugger.Instrumentation'" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    [2] Instrumentation: once, immediately after CoreCompile.
+
+    The PDB is that of the intermediate output ($(IntermediateOutputPath)$(TargetName).pdb). When DebugType is embedded / none and
+    the file does not exist, the rewriter warns and skips (the build is not stopped).
+    @(_DebugSymbolsIntermediatePath) in Inputs has content only when the PDB is output to a separate file.
+
+    The runtime (the target of the inserted calls) is selected from @(ReferencePath) by file name. The compiler has dropped unused references
+    from AssemblyRef, so the rewriter reads this DLL and adds the AssemblyRef back.
+  -->
+  <Target Name="RtdbInstrumentBuildOutput"
+          AfterTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(_RtdbActive)' == 'true'"
+          Inputs="@(IntermediateAssembly);@(_DebugSymbolsIntermediatePath)"
+          Outputs="$(RtdbStampFile)">
+
+    <ItemGroup Condition="'$(RtdbRuntimeAssembly)' == ''">
+      <_RtdbRuntimeReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'RealtimeDebugger.Instrumentation'" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(RtdbRuntimeAssembly)' != ''">
+      <_RtdbRuntimeReference Include="$(RtdbRuntimeAssembly)" />
+    </ItemGroup>
+    <!-- GlobalPackageReference (central package management) brings the runtime but no compile reference, so take the DLL of this package -->
+    <ItemGroup Condition="'@(_RtdbRuntimeReference)' == ''">
+      <_RtdbPackagedRuntime Include="$(MSBuildThisFileDirectory)..\lib\netstandard2.0\RealtimeDebugger.Instrumentation.dll" />
+      <_RtdbRuntimeReference Include="@(_RtdbPackagedRuntime)" Condition="Exists('%(FullPath)')" />
+    </ItemGroup>
+    <Error Condition="'@(_RtdbRuntimeReference)' == ''"
+           Text="RealtimeDebugger.Instrumentation is not referenced. Instrumented code calls this runtime, so reference RealtimeDebugger.Instrumentation from the project." />
+    <Error Condition="'$(RtdbRuntimeAssembly)' != '' and !Exists('$(RtdbRuntimeAssembly)')"
+           Text="The runtime that the inserted code calls (RtdbRuntimeAssembly) was not found:$(RtdbRuntimeAssembly)" />
+    <Error Condition="!Exists('$(RtdbTransformerDll)')"
+           Text="The rewriter (RtdbTransformerDll) was not found:$(RtdbTransformerDll)" />
+
+    <MakeDir Directories="$(RtdbWorkDir)" />
+
+    <!-- List of reference assemblies (identical to what Csc of the main compile receives). Used for the byref-like check and for type resolution when rewriting -->
+    <WriteLinesToFile
+      File="$(RtdbWorkDir)\referencelist.txt"
+      Lines="@(ReferencePathWithRefAssemblies->'%(FullPath)')"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+
+    <PropertyGroup>
+      <_RtdbAssembly>@(IntermediateAssembly->'%(FullPath)')</_RtdbAssembly>
+      <_RtdbPdb>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).pdb'))</_RtdbPdb>
+      <_RtdbRuntime>@(_RtdbRuntimeReference->'%(FullPath)')</_RtdbRuntime>
+      <!-- Documents under the excluded directories (obj / bin) are not instrumented (generated code: *.g.cs of Razor, output of Source Generators).
+           The trailing '.' is to keep NormalizePath from adding a trailing separator -->
+      <_RtdbExcludedIntermediate>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '.'))</_RtdbExcludedIntermediate>
+      <_RtdbExcludedOutput>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseOutputPath)', '.'))</_RtdbExcludedOutput>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <_RtdbArguments>--assembly "$(_RtdbAssembly)" --pdb "$(_RtdbPdb)" --runtime "$(_RtdbRuntime)" --references "$(RtdbWorkDir)\referencelist.txt" --project "$(MSBuildProjectDirectory)" --exclude "$(_RtdbExcludedIntermediate)" --exclude "$(_RtdbExcludedOutput)" --projectname "$(MSBuildProjectName)" --embed-source-snapshot "$(RtdbEmbedSourceSnapshot)" --execution-nodes "$(RtdbExecutionNodes)"</_RtdbArguments>
+      <_RtdbUseNative Condition="'$(RtdbUseNativeTransformer)' != 'false' and '$(RtdbNativeTransformer)' != '' and Exists('$(RtdbNativeTransformer)')">true</_RtdbUseNative>
+      <_RtdbNativeExitCode />
+    </PropertyGroup>
+
+    <!-- NuGet does not keep the executable bit when it extracts a package -->
+    <Exec Condition="'$(_RtdbUseNative)' == 'true' and '$(_RtdbHostOs)' != 'win'"
+          Command='chmod +x "$(RtdbNativeTransformer)"' ContinueOnError="true" StandardErrorImportance="low" StandardOutputImportance="low" />
+
+    <!-- A failure that the rewriter reports itself is exit code 70 with error lines, which Exec logs: the build stops here.
+         Any other exit code means it could not run on this machine (blocked by an OS policy, a C library it was not built for),
+         and the rewriter that dotnet runs takes over. A rewriter that ran and failed is never retried, so that a defect of one build is not hidden -->
+    <Exec Condition="'$(_RtdbUseNative)' == 'true'"
+          Command='"$(RtdbNativeTransformer)" $(_RtdbArguments)' IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_RtdbNativeExitCode" />
+    </Exec>
+    <Error Condition="'$(_RtdbNativeExitCode)' == '70'" Text="The rewriter failed (exit code 70): $(RtdbNativeTransformer)" />
+    <Message Condition="'$(_RtdbUseNative)' == 'true' and '$(_RtdbNativeExitCode)' != '0'" Importance="high"
+             Text="RealtimeDebugger: the ahead-of-time rewriter could not run here (exit code $(_RtdbNativeExitCode): $(RtdbNativeTransformer)). Using the one that dotnet runs; the build takes about a second longer per project. Set RtdbUseNativeTransformer=false to skip the attempt." />
+
+    <Exec Condition="'$(_RtdbNativeExitCode)' != '0'"
+          Command='"$(RtdbDotnetHost)" "$(RtdbTransformerDll)" $(_RtdbArguments)' />
+
+    <Touch Files="$(RtdbStampFile)" AlwaysCreate="true" />
+
+    <ItemGroup>
+      <FileWrites Include="$(RtdbStampFile);$(RtdbWorkDir)\referencelist.txt" />
+    </ItemGroup>
+  </Target>
+
+</Project>

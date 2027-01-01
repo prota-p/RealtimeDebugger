@@ -1,0 +1,174 @@
+@* One tree row. Draws from parameters only, and knows neither the store nor the Focus. Toggling expansion, selection and right-click are returned to the parent.
+   Project and file rows are place targets, and right-click opens their menu (no `⋯`, because the row is narrow). Run rows and unreadable projects have no menu. *@
+
+<div class="scope-row scope-row-@Row.Node.Key.Kind.ToString().ToLowerInvariant()"
+     data-scope-kind="@DataValue.Of(Row.Node.Key.Kind)"
+     data-op-target="@OpTarget"
+     @oncontextmenu="OnRowContextMenu"
+     data-run-id="@Row.Node.Key.RunId"
+     data-build-id="@(Row.Node.Key.Kind == ScopeNodeKind.Run ? null : Row.Node.Key.BuildId)"
+     data-file-index="@(Row.Node.Key.Kind == ScopeNodeKind.File ? Row.Node.Key.FileIndex : null)"
+     data-intensity="@Row.Heat.Intensity"
+     data-hit-ratio="@Row.Heat.HitRatioPercent"
+     data-expanded="@(Row.Node.HasChildren ? Row.Node.IsExpanded.ToString().ToLowerInvariant() : null)"
+     data-selected="@Row.IsSelected.ToString().ToLowerInvariant()"
+     data-held-infinite="@(Row.Held.Infinite > 0 ? Row.Held.Infinite : null)"
+     data-held-finite="@(Row.Held.Finite > 0 ? Row.Held.Finite : null)"
+     data-unbound-count="@(Row.UnboundCount > 0 ? Row.UnboundCount : null)"
+     data-project-key-missing="@(Row.IsProjectKeyMissing ? "true" : null)"
+     data-unreadable="@(Row.IsUnreadable ? "true" : null)"
+     data-run-incomplete="@(Row.HasRecordGap ? "true" : null)"
+     data-run-running="@(IsRun ? Row.IsRunning.ToString().ToLowerInvariant() : null)"
+     data-run-focused="@(IsRun ? Row.IsFocused.ToString().ToLowerInvariant() : null)"
+     data-run-candidates="@Row.SuccessorCandidates"
+     data-display-lag="@(Row.DisplayLag == RunDisplayLag.None ? null : DataValue.Of(Row.DisplayLag))"
+     style="--indent: @Row.Node.Depth;"
+     @onclick="OnRowClick">
+    @if (Row.Node.HasChildren)
+    {
+        <IconButton Size="IconButtonSize.Row" data-scope-action="toggle" OnClick="OnToggleClick" StopPropagation="true">
+            <Icon Name="@(Row.Node.IsExpanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+        </IconButton>
+    }
+    else
+    {
+        <span class="scope-expander"></span>
+    }
+    <HeatBar Heat="Row.Heat" Title="@HeatTitle" />
+    @* Problems of the item itself (no key, unreadable, loss in the record) overlay one `!` on the granularity mark, with the reasons listed in the hover. Problems of children are a count badge (coding-standards-ui.md「粒度と種類のアイコン」). *@
+    @if (ProblemTitle is { } problemTitle)
+    {
+        <StateOverlay Overlay="StateOverlayKind.Problem" title="@problemTitle"><Icon Name="@KindIcon(Row.Node.Key.Kind)" /></StateOverlay>
+    }
+    else
+    {
+        <Icon Name="@KindIcon(Row.Node.Key.Kind)" />
+    }
+    <span class="scope-label" title="@Row.Node.Label">@Row.Node.Label</span>
+    @if (!Row.Held.IsEmpty)
+    {
+        <HeldMark Count="Row.Held" title="@HeldTitle?.Invoke(Row.Held)" />
+    }
+    @if (Row.UnboundCount > 0)
+    {
+        <Badge Kind="BadgeKind.Unbound" title="@UnboundTitle?.Invoke(Row.UnboundCount)">@Row.UnboundCount</Badge>
+    }
+    @if (IsRun && !Row.IsRunning)
+    {
+        <span class="scope-badge">@TerminatedLabel</span>
+    }
+    @if (Row.SuccessorCandidates is { } candidates)
+    {
+        <span class="scope-badge scope-badge-problem" data-run-badge="ambiguous" title="@AmbiguousTitle?.Invoke(candidates)">@AmbiguousLabel?.Invoke(candidates)</span>
+    }
+    @if (Row.DisplayLag != RunDisplayLag.None)
+    {
+        <span class="scope-badge scope-badge-problem" data-run-badge="displayLag" title="@DisplayLagTitle?.Invoke(Row.DisplayLag)">@DisplayLagLabel</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ScopeRow Row { get; set; } = default!;
+
+    /// <summary>Hover text of the heat bar (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public string? HeatTitle { get; set; }
+
+    /// <summary>Mark added to an ended run. Prose, so the pane passes it from IUiText.</summary>
+    [Parameter, EditorRequired]
+    public string TerminatedLabel { get; set; } = string.Empty;
+
+    /// <summary>Hover text of the held mark (the number of infinite and finite threads underneath. Prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<HeldCount, string>? HeldTitle { get; set; }
+
+    /// <summary>Hover text of the unbound badge (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<int, string>? UnboundTitle { get; set; }
+
+    /// <summary>Hover text of the mark added to a project without a `ProjectStableKey` (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public string? ProjectKeyMissingTitle { get; set; }
+
+    /// <summary>Hover text of the mark added to an unreadable project (the Recording does not include its Map).</summary>
+    [Parameter]
+    public string? UnreadableTitle { get; set; }
+
+    /// <summary>Hover text of the mark for a run with loss in its record (the list of reasons).</summary>
+    [Parameter]
+    public string? RecordGapTitle { get; set; }
+
+    /// <summary>Text of the mark for when the focused run ended and its successor is ambiguous (0 or multiple) (the argument is the number of candidates).</summary>
+    [Parameter]
+    public Func<int, string>? AmbiguousLabel { get; set; }
+
+    /// <summary>Hover text of that mark (the argument is the number of candidates).</summary>
+    [Parameter]
+    public Func<int, string>? AmbiguousTitle { get; set; }
+
+    /// <summary>Text and title of the mark for when the screen's copy has not caught up.</summary>
+    [Parameter]
+    public string? DisplayLagLabel { get; set; }
+
+    [Parameter]
+    public Func<RunDisplayLag, string>? DisplayLagTitle { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ScopeNode> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback<ScopeNode> OnToggle { get; set; }
+
+    /// <summary>Right-click on a project / file row (the operation menu of the place, at the clicked point). Without it, there is no menu.</summary>
+    [Parameter]
+    public EventCallback<RowMenu> OnMenu { get; set; }
+
+    public readonly record struct RowMenu(ScopeNode Node, double ClientX, double ClientY);
+
+    private ScopeRow? _rendered;
+    private bool _changed = true;
+
+    private bool IsRun => Row.Node.Key.Kind == ScopeNodeKind.Run;
+
+    // The kind of target of a row with a menu (for reading, and the mark by which JS suppresses the browser's menu). An unreadable project has no snapshot, so there is nowhere to go and no text to copy.
+    private string? OpTarget => !OnMenu.HasDelegate || IsRun || Row.IsUnreadable ? null : DataValue.Of(Row.Node.Key.Kind);
+
+    private Task OnRowContextMenu(MouseEventArgs args) =>
+        OpTarget is null ? Task.CompletedTask : OnMenu.InvokeAsync(new RowMenu(Row.Node, args.ClientX, args.ClientY));
+
+    // null if there is no problem (no overlay on the mark). Multiple reasons are separated by newlines.
+    private string? ProblemTitle
+    {
+        get
+        {
+            var reasons = new[]
+            {
+                Row.IsProjectKeyMissing ? ProjectKeyMissingTitle ?? string.Empty : null,
+                Row.IsUnreadable ? UnreadableTitle ?? string.Empty : null,
+                Row.HasRecordGap ? RecordGapTitle ?? string.Empty : null,
+            };
+            return reasons.Any(reason => reason is not null) ? string.Join("\n", reasons.Where(reason => !string.IsNullOrEmpty(reason))) : null;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        _changed = !Row.Equals(_rendered);
+        _rendered = Row;
+    }
+
+    // The parent re-renders every tick, but if the inputs of this row are equal by value, no DOM diff is taken.
+    protected override bool ShouldRender() => _changed;
+
+    private static IconName KindIcon(ScopeNodeKind kind) => kind switch
+    {
+        ScopeNodeKind.Run => IconName.Run,
+        ScopeNodeKind.Project => IconName.Project,
+        _ => IconName.File,
+    };
+
+    private Task OnRowClick() => OnSelect.InvokeAsync(Row.Node);
+
+    private Task OnToggleClick() => OnToggle.InvokeAsync(Row.Node);
+}

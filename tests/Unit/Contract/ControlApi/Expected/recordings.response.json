@@ -1,0 +1,32 @@
+{
+  "recordings": [
+    {
+      "recordingId": "20260928T120001Z",
+      "runs": [
+        {
+          "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+          "projects": [
+            {
+              "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+              "name": "Shop.Core",
+              "status": "restored",
+              "mapState": "bundled",
+              "unreadableLines": 3
+            },
+            {
+              "buildId": "b2b2b2b2-0000-4000-8000-00000000000b",
+              "name": "Shop.Web",
+              "status": "filesMissing",
+              "mapState": "notBundled",
+              "unreadableLines": 0
+            }
+          ],
+          "executionNodes": {
+            "status": "otherRun",
+            "unreadableLines": 0
+          }
+        }
+      ]
+    }
+  ]
+}

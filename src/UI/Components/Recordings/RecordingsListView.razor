@@ -1,0 +1,292 @@
+@* Recordings: the list of saved Recordings for choosing where to read (the way back to LIVE is the toolbar segment). Draws from parameters only, and knows neither the store nor the Focus.
+   Entering by row click / close / refresh are returned to the parent, and the parent decides and passes whether to show notice bars and their texts. Recordings that cannot be opened are gathered in one row at the end, which expands on click. *@
+@using RealtimeDebugger.Observation.Public.Recording
+
+<div class="recordings"
+     data-pane-content="Recordings"
+     data-row-count="@Rows.Count"
+     data-rtd-root="@(IsRtdRootAvailable ? "available" : "unavailable")">
+    @* Notice bars (ui/problems.md「問題の表示」 rule 3): state kinds (the list could not be reread, the number loaded is at the limit. Only while they hold), local to the parent (could not be opened). *@
+    @if (IsListStale)
+    {
+        <NoticeBar Kind="recordingListStale" Text="@ListStaleText" />
+    }
+    @if (Usage is { IsFull: true, Limit: > 0 } full)
+    {
+        <NoticeBar Kind="recordingLimitReached" Text="@LimitReachedText?.Invoke(full.Limit)" />
+    }
+    @if (OpenFailedText is { } openFailed)
+    {
+        <NoticeBar Kind="recordingOpenFailed" Text="@openFailed" />
+    }
+    @if (DeleteFailedText is { } deleteFailed)
+    {
+        <NoticeBar Kind="recordingDeleteFailed" Text="@deleteFailed" />
+    }
+    <div class="recordings-bar">
+        @* Choosing all for deletion chooses every Recording that can be deleted, including the ones gathered at the end. *@
+        <input type="checkbox"
+               class="recordings-select-all"
+               data-recording-select-all="@(AllSelected ? "true" : "false")"
+               checked="@AllSelected"
+               disabled="@(DeletableCount == 0 || IsDeleting)"
+               aria-label="@SelectAllLabel"
+               title="@SelectAllLabel"
+               @onchange="() => OnToggleSelectAll.InvokeAsync(!AllSelected)" />
+        @* Number loaded (state of the whole debugger. The notice bar above appears when the limit is reached) *@
+        <span class="recordings-usage" data-recording-usage="@(Usage.Count + "/" + Usage.Limit)">@UsageText?.Invoke(Usage.Count, Usage.Limit)</span>
+        <ToolButton data-recording-action="refresh"
+                    title="@RefreshTooltip"
+                    Pending="IsRefreshing"
+                    disabled="@(!IsRtdRootAvailable || IsRefreshing)"
+                    OnClick="OnRefresh">@RefreshLabel</ToolButton>
+        <ToolButton data-recording-action="delete"
+                    data-selected-count="@SelectedCount"
+                    title="@DeleteTooltip"
+                    Pending="IsDeleting"
+                    disabled="@(SelectedCount == 0 || IsDeleting)"
+                    OnClick="OnDelete">@DeleteLabel?.Invoke(SelectedCount)</ToolButton>
+    </div>
+    @if (!IsRtdRootAvailable)
+    {
+        <div class="recordings-note" data-rtd-root-note>@UnavailableText</div>
+    }
+    else if (Rows.Count == 0)
+    {
+        <EmptyState Message="@EmptyText" />
+    }
+    else
+    {
+        <div class="recordings-rows">
+            @foreach (var row in Rows)
+            {
+                @if (!IsUnopenable(row))
+                {
+                    @RowView(row)
+                }
+            }
+            @if (UnopenableCount > 0)
+            {
+                <div class="recordings-unreadable"
+                     data-recordings-unreadable="@(_unreadableOpen ? "open" : "closed")"
+                     data-unreadable-count="@UnopenableCount"
+                     role="button"
+                     tabindex="0"
+                     @onclick="ToggleUnreadable"
+                     @onkeydown="OnUnreadableKeyDown">
+                    <Icon Name="@(_unreadableOpen ? IconName.ChevronDown : IconName.ChevronRight)" />
+                    <span>@UnreadableGroupText?.Invoke(UnopenableCount)</span>
+                </div>
+                @if (_unreadableOpen)
+                {
+                    @foreach (var row in Rows)
+                    {
+                        @if (IsUnopenable(row))
+                        {
+                            @RowView(row)
+                        }
+                    }
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // Whether the group of recordings that cannot be opened is expanded (display-only state. Collapses when the closed list is opened again).
+    private bool _unreadableOpen;
+
+    /// <summary>Rows of the saved Recordings (newest at the top).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RecordingRow> Rows { get; set; } = [];
+
+    /// <summary>The output location (`.rtd/`) is available. If not, there is neither a list nor refresh.</summary>
+    [Parameter]
+    public bool IsRtdRootAvailable { get; set; }
+
+    /// <summary>Number loaded and the limit (state of the whole debugger).</summary>
+    [Parameter, EditorRequired]
+    public OpenedRecordingUsage Usage { get; set; } = default!;
+
+    /// <summary>The list could not be reread (shows the notice bar saying the list may be stale).</summary>
+    [Parameter]
+    public bool IsListStale { get; set; }
+
+    /// <summary>Text of the notice bar for failing to open (the parent turns the reason into text). null shows no bar.</summary>
+    [Parameter]
+    public string? OpenFailedText { get; set; }
+
+    /// <summary>Recordings with a request in progress (local state of the parent).</summary>
+    [Parameter]
+    public IReadOnlySet<string>? PendingRecordingIds { get; set; }
+
+    /// <summary>The list is being reread (local state of the parent).</summary>
+    [Parameter]
+    public bool IsRefreshing { get; set; }
+
+    [Parameter]
+    public string? ListStaleText { get; set; }
+
+    [Parameter]
+    public Func<int, string>? LimitReachedText { get; set; }
+
+    [Parameter]
+    public Func<int, int, string>? UsageText { get; set; }
+
+    [Parameter]
+    public string? RefreshLabel { get; set; }
+
+    [Parameter]
+    public string? RefreshTooltip { get; set; }
+
+    [Parameter]
+    public string? UnavailableText { get; set; }
+
+    [Parameter]
+    public string? EmptyText { get; set; }
+
+    /// <summary>Text of the freeze time (the same text as the toolbar segment).</summary>
+    [Parameter]
+    public Func<DateTimeOffset, string>? FrozenAtText { get; set; }
+
+    [Parameter]
+    public string? EnterTooltip { get; set; }
+
+    [Parameter]
+    public string? CloseLabel { get; set; }
+
+    [Parameter]
+    public string? CloseTooltip { get; set; }
+
+    [Parameter]
+    public Func<string, TimeSpan?, ulong, string>? RunSummary { get; set; }
+
+    [Parameter]
+    public string? NewLabel { get; set; }
+
+    [Parameter]
+    public string? NewTooltip { get; set; }
+
+    /// <summary>Ids chosen for deletion (local state of the parent; only rows that can be deleted).</summary>
+    [Parameter]
+    public IReadOnlySet<string>? SelectedRecordingIds { get; set; }
+
+    /// <summary>A deletion is in progress (the choice and the button are locked).</summary>
+    [Parameter]
+    public bool IsDeleting { get; set; }
+
+    /// <summary>Text of the notice bar for Recordings that were not deleted (local to the parent).</summary>
+    [Parameter]
+    public string? DeleteFailedText { get; set; }
+
+    [Parameter]
+    public string? SelectLabel { get; set; }
+
+    [Parameter]
+    public string? SelectAllLabel { get; set; }
+
+    /// <summary>Label of the delete button (the number chosen).</summary>
+    [Parameter]
+    public Func<int, string>? DeleteLabel { get; set; }
+
+    [Parameter]
+    public string? DeleteTooltip { get; set; }
+
+    [Parameter]
+    public Func<RecordingRow, string>? CannotDeleteTooltip { get; set; }
+
+    [Parameter]
+    public EventCallback<RecordingRow> OnToggleSelect { get; set; }
+
+    /// <summary>Choose all (true) or none (false).</summary>
+    [Parameter]
+    public EventCallback<bool> OnToggleSelectAll { get; set; }
+
+    /// <summary>The delete button was clicked (the parent confirms and deletes).</summary>
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    [Parameter]
+    public Func<ulong, string>? RunTicksText { get; set; }
+
+    [Parameter]
+    public string? PreviewFirstLabel { get; set; }
+
+    [Parameter]
+    public string? PreviewLastLabel { get; set; }
+
+    [Parameter]
+    public string? HasScreenshotsLabel { get; set; }
+
+    [Parameter]
+    public Func<int, string>? PreviewOtherRunsText { get; set; }
+
+    [Parameter]
+    public Func<UnreadableRecordingReason, string>? UnreadableText { get; set; }
+
+    /// <summary>Text of the one row gathering the recordings that cannot be opened (count).</summary>
+    [Parameter]
+    public Func<int, string>? UnreadableGroupText { get; set; }
+
+    [Parameter]
+    public Func<IReadOnlyList<RecordingNotFrozenRow>, string>? NotFrozenTitle { get; set; }
+
+    /// <summary>The row was clicked (enter).</summary>
+    [Parameter]
+    public EventCallback<RecordingRow> OnEnter { get; set; }
+
+    [Parameter]
+    public EventCallback<RecordingRow> OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    // A recording still being written can be opened once writing finishes, so it is shown individually, not gathered.
+    private static bool IsUnopenable(RecordingRow row) => row.Unreadable is { } reason && reason != UnreadableRecordingReason.Writing;
+
+    private int UnopenableCount => Rows.Count(IsUnopenable);
+
+    private int DeletableCount => Rows.Count(row => row.CanDelete);
+
+    private int SelectedCount => Rows.Count(IsSelected);
+
+    private bool AllSelected => DeletableCount > 0 && SelectedCount == DeletableCount;
+
+    private bool IsSelected(RecordingRow row) => row.CanDelete && SelectedRecordingIds?.Contains(row.RecordingId) == true;
+
+    private void ToggleUnreadable() => _unreadableOpen = !_unreadableOpen;
+
+    private void OnUnreadableKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key is "Enter" or " ")
+        {
+            ToggleUnreadable();
+        }
+    }
+
+    private RenderFragment RowView(RecordingRow row) =>
+        @<RecordingRowView @key="row.RecordingId"
+                           Row="row"
+                           IsPending="@(PendingRecordingIds?.Contains(row.RecordingId) == true)"
+                           IsSelected="@IsSelected(row)"
+                           NewLabel="@NewLabel"
+                           NewTooltip="@NewTooltip"
+                           IsSelectionLocked="@IsDeleting"
+                           SelectLabel="@SelectLabel"
+                           CannotDeleteTooltip="CannotDeleteTooltip"
+                           OnToggleSelect="OnToggleSelect"
+                           FrozenAtText="FrozenAtText"
+                           EnterTooltip="@EnterTooltip"
+                           CloseLabel="@CloseLabel"
+                           CloseTooltip="@CloseTooltip"
+                           UnreadableText="UnreadableText"
+                           NotFrozenTitle="NotFrozenTitle"
+                           RunSummary="RunSummary"
+                           RunTicksText="RunTicksText"
+                           PreviewFirstLabel="@PreviewFirstLabel"
+                           PreviewLastLabel="@PreviewLastLabel"
+                           HasScreenshotsLabel="@HasScreenshotsLabel"
+                           PreviewOtherRunsText="PreviewOtherRunsText"
+                           OnEnter="OnEnter"
+                           OnClose="OnClose" />;
+}

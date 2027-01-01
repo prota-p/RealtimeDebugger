@@ -1,0 +1,84 @@
+@* Dialog for viewing the full text of a string value (with a backdrop. coding-standards-ui.md「ダイアログとポップアップ」). Draws from parameters only, and the parent (the one surface per window) decides both reading and closing.
+   Heading (expression) → wrapped full text (selectable and copyable. Limited in height, scrolls inside) → length and, for a value read now, its mark and time, or the reason it cannot be read. *@
+
+<div class="text-view-frame">
+<ModalFrame Label="@Title" OnDismiss="OnDismiss" data-text-view
+            data-text-view-cut="@(IsCut ? "true" : "false")"
+            data-text-view-read="@ReadState">
+    <div class="text-view">
+        <div class="text-view-heading">
+            <span class="text-view-title">@Title</span>
+            <span class="text-view-expression" data-text-view-expression title="@Expression">@Expression</span>
+            <IconButton data-text-view-action="close" title="@CloseLabel" OnClick="OnDismiss">
+                <Icon Name="IconName.Close" Label="@CloseLabel" />
+            </IconButton>
+        </div>
+        <div class="text-view-text" data-text-view-text>@Text</div>
+        <div class="text-view-footer">
+            @if (IsReading)
+            {
+                <PendingMark />
+                <span data-text-view-reading>@ReadingText</span>
+            }
+            <span class="text-view-length" data-text-view-length="@Text.Length">@LengthText</span>
+            @if (ReadAtText is { } readAt)
+            {
+                <span class="text-view-read-at" data-text-view-read-at title="@ReadAtTooltip"><ObservationMark Kind="ObservationMarkKind.Read" Label="@ReadAtTooltip" /> @readAt</span>
+            }
+            @if (Note is { } note)
+            {
+                <span class="text-view-note" data-text-view-note>@note</span>
+            }
+        </div>
+    </div>
+</ModalFrame>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Expression of the value (the full text is in the hover).</summary>
+    [Parameter]
+    public string Expression { get; set; } = string.Empty;
+
+    /// <summary>Text to show (without the `…` at the cut).</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Length (`4,812 chars`, `65,536 of 120,000 chars`).</summary>
+    [Parameter, EditorRequired]
+    public string LengthText { get; set; } = string.Empty;
+
+    /// <summary>The shown text is not the whole value.</summary>
+    [Parameter]
+    public bool IsCut { get; set; }
+
+    /// <summary>Reading the full text (keeps showing the text it has, and adds the mark of waiting for the reply).</summary>
+    [Parameter]
+    public bool IsReading { get; set; }
+
+    [Parameter]
+    public string ReadingText { get; set; } = string.Empty;
+
+    /// <summary>For a value read now, the text of the time it was read. null for the text it already has.</summary>
+    [Parameter]
+    public string? ReadAtText { get; set; }
+
+    /// <summary>Hover of the mark for a value read now.</summary>
+    [Parameter]
+    public string? ReadAtTooltip { get; set; }
+
+    /// <summary>Reason why the text is cut but cannot be read, or could not be read.</summary>
+    [Parameter]
+    public string? Note { get; set; }
+
+    [Parameter, EditorRequired]
+    public string CloseLabel { get; set; } = string.Empty;
+
+    /// <summary>Closes (Esc, a click on the backdrop, the close button).</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    private string? ReadState => IsReading ? "pending" : ReadAtText is not null ? "read" : null;
+}

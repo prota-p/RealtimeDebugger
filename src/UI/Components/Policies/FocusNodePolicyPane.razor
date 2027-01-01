@@ -1,0 +1,47 @@
+@* The policy for the focused node and focused hit (ui/overview.md「システム起因の関心遷移」). An "invisible pane" without rendering; the window root draws one per window.
+   When what they point to (the trace events under the node, the hit at that position in that tick) is gone from where the Focus reads, the node and hit are released (the place and tick do not change. No notice is shown).
+   How to check is in FocusNodePolicy (pure functions); this holds only "when to evaluate and who rewrites the Focus". *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject ILogger<FocusNodePolicyPane> Log
+
+@code {
+    // Container of the node span and the previous answer (a cache. Removing it does not change the behavior).
+    private readonly ExecutionNodeSpanCache _span = new();
+    private RenderScheduler _evaluate = default!;
+
+    protected override void OnInitialized()
+    {
+        // Notifications come from the observation thread. The Focus (owned by the renderer) is read, so evaluate after returning to the renderer.
+        // FocusPolicyGuard catches failures and turns them into the status bar lamp (an invisible pane has no notice bar to catch them).
+        _evaluate = new RenderScheduler(InvokeAsync, () => FocusPolicyGuard.Run(Focus, FocusPolicyKind.FocusNode, Log, Apply), Log);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+    }
+
+    public void Dispose()
+    {
+        _evaluate.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    // The window advances every tick, so check on any change. The Focus is not read from the observation thread, so whether one is selected is checked after returning to the renderer
+    // (if none is selected, the evaluation ends without reading anything).
+    private void OnStoreChanged(ObservationChange _) => _evaluate.Request();
+
+    // A node and hit carried over by switching where to read or by a Focus Link are checked here for whether they exist at the destination.
+    private void OnFocusChanged() => _evaluate.Request();
+
+    private void Apply()
+    {
+        if (FocusNodePolicy.IsGone(FocusRuns.Of(Store, Focus), Focus, _span))
+        {
+            Log.LogInformation(
+                "Focused node or hit is no longer in the window; releasing it: ExecutionNodeId={ExecutionNodeId}, TickSeq={TickSeq}, HitSeq={HitSeq}",
+                Focus.ExecutionNodeId, Focus.TickSeq, Focus.HitSeq);
+            Focus.ReleaseNodeAndHit();
+        }
+    }
+}

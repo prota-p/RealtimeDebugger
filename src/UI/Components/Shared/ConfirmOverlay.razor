@@ -1,0 +1,27 @@
+@* Confirmation dialog. Draws only a text and two buttons, and returns which was clicked to the parent (the parent owns what is deleted).
+   A click on the backdrop and Esc are cancel. *@
+
+<ModalFrame Label="@Message" OnDismiss="OnCancel" data-confirm="open">
+    <p class="confirm-message" data-confirm-message>@Message</p>
+    <div class="confirm-actions">
+        <ToolButton data-confirm-action="cancel" OnClick="OnCancel">@CancelLabel</ToolButton>
+        <ToolButton data-confirm-action="confirm" OnClick="OnConfirm">@ConfirmLabel</ToolButton>
+    </div>
+</ModalFrame>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string ConfirmLabel { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string CancelLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+}

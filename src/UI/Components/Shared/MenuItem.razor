@@ -1,0 +1,25 @@
+@* One item of a menu. A full-width row without a border, whose content is one label. Hover and keyboard focus add a background.
+   The `⋯` menu of the toolbar and the operation menus of targets use the same item (so that menus look and react alike).
+   role (menuitem, menuitemradio), aria-checked, semantic data-*, title and disabled pass through. *@
+
+<button type="button"
+        class="menu-item"
+        role="menuitem"
+        data-danger="@(Danger ? "true" : null)"
+        @attributes="AdditionalAttributes"
+        @onclick="OnClick">@ChildContent</button>
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>An item that cannot be undone once clicked, or that deletes written content with it (in the danger color, so that it can be told before clicking).</summary>
+    [Parameter]
+    public bool Danger { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

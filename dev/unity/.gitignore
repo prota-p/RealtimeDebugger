@@ -1,0 +1,46 @@
+# Ignore rules for the Unity project (UnityDebuggee).
+#
+# The root .gitignore is for Visual Studio and has no Unity patterns, so they are added here.
+# They cover only the Unity project created in dev/unity/UnityDebuggee/.
+# Ordinary C# projects such as RtdUnityPlugins follow the root .gitignore.
+#
+# Policy: git tracks only Assets/ + ProjectSettings/ + Packages/ (a few hundred KB).
+# What makes a Unity project huge is Library/ (1.9 GB), and Unity regenerates all of these.
+
+# --- Working directories that Unity regenerates (huge) ---
+UnityDebuggee/[Ll]ibrary/
+UnityDebuggee/[Tt]emp/
+UnityDebuggee/[Oo]bj/
+UnityDebuggee/[Ll]ogs/
+UnityDebuggee/[Uu]serSettings/
+UnityDebuggee/[Mm]emoryCaptures/
+UnityDebuggee/[Rr]ecordings/
+UnityDebuggee/[Bb]uild/
+UnityDebuggee/[Bb]uilds/
+
+# --- By-products that Unity generates for IDE integration (not used in the actual compilation) ---
+# Note: Unity 6.5 generates .slnx, not .sln
+UnityDebuggee/*.csproj
+UnityDebuggee/*.sln
+UnityDebuggee/*.slnx
+UnityDebuggee/*.unityproj
+UnityDebuggee/*.user
+UnityDebuggee/*.suo
+UnityDebuggee/.vs/
+UnityDebuggee/.vsconfig
+
+# ============================================================================
+# Overrides of the root .gitignore (a deeper .gitignore takes precedence, so this one wins)
+# ============================================================================
+
+# The root `**/[Pp]ackages/*` (for NuGet) also catches Unity's Packages/.
+# manifest.json defines which Unity packages this project uses,
+# and the project cannot be restored without it.
+!UnityDebuggee/[Pp]ackages/
+!UnityDebuggee/[Pp]ackages/*
+
+
+# ============================================================================
+# Build artifacts (placed after the overrides above so that these win)
+# ============================================================================
+

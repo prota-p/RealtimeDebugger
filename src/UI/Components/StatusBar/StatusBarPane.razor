@@ -1,0 +1,252 @@
+@* Status bar: always shows the current set, Focus (run · file · method · statement · tick) / runs / config / held / usage / loss / notices.
+   All counts are "fold destinations" (ui/problems.md「問題の表示」 rules 1 and 4), and a click only changes the Focus (held, config = to the matching statements in order, notices = to the latest destination).
+   Never opens a pane. Only usage opens its breakdown in a popover nearby on click. *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject RequestProblems Problems
+@inject ObjectOperations Operations
+@inject IUiText UiText
+@inject ILogger<StatusBarPane> Log
+
+<div class="status-bar"
+     data-pane-content="Status"
+     data-running-runs="@_view.RunningRuns"
+     data-total-runs="@_view.TotalRuns"
+     data-config-count="@_view.ObservationConfigurationProblems"
+     data-held-infinite="@_view.HeldThreads"
+     data-held-finite="@_view.HeldFiniteThreads"
+     data-loss="@_view.Loss"
+     data-incomplete-runs="@_view.IncompleteRuns"
+     data-notice-count="@_view.Notices">
+    @* The current set (the set in effect). Shown even when no run is selected. *@
+    <span class="status-set" data-status="set" data-current-set="@_view.CurrentSetId" title="@UiText.StatusCurrentSetTooltip">@UiText.StatusCurrentSet(_view.CurrentSetName)</span>
+    @if (_view.Focus is { } focus)
+    {
+        <span class="status-focus"
+              data-focus-run="@focus.RunId"
+              data-focus-file="@focus.FileName"
+              data-focus-method="@focus.MethodName"
+              data-focus-stmt="@focus.StatementId"
+              data-focus-node="@Focus.ExecutionNodeId"
+              data-focus-hit="@Focus.HitSeq"
+              data-focus-tick="@focus.TickSeq"
+              data-focus-tick-at="@focus.TickAt.ToUnixTimeMilliseconds()">
+            <span class="status-item">@focus.RunLabel</span>
+            @if (focus.Waiting is { } waiting)
+            {
+                @* The waiting place (that run does not have the project). Shows the place that will connect once it arrives, instead of the selected place. *@
+                <span class="status-item status-waiting" data-status="placeWaiting" title="@UiText.PlaceWaiting(waiting.ProjectStableKey, waiting.FileRelativePath)">@UiText.StatusPlaceWaiting(waiting.ProjectStableKey, waiting.FileRelativePath)</span>
+            }
+            @if (focus.FileName is { } fileName)
+            {
+                <span class="status-item">@fileName</span>
+            }
+            @if (focus.MethodName is { } methodName)
+            {
+                <span class="status-item">@methodName</span>
+            }
+            @* The statement is told by line number (the statement number is an RTD id, so it is not in the text but kept in the hover and data-focus-stmt).
+               The node and hit of the Focus are not in the text either (the Trace Log selection and the Values headings tell them. The numbers are in data-focus-node and data-focus-hit). *@
+            @if (focus.StatementId is { } statementId && focus.StatementLine is { } statementLine)
+            {
+                <span class="status-item" data-status="statement" title="@UiText.StatementLabel(statementId)">@UiText.TraceLogLine(statementLine)</span>
+            }
+        </span>
+    }
+    else
+    {
+        <span class="status-focus status-muted">@UiText.StatusNoFocus</span>
+    }
+    <span class="status-right">
+        @* Lamp: shown only while a Focus rule (invisible pane) is not in effect. An invisible pane has no notice bar to catch failures, so this place, which covers the whole window, is the surface for them. *@
+        @if (Focus.FailingPolicies.Count > 0)
+        {
+            <span class="status-item status-policies-failed" data-status="policiesFailed" data-failing-policies="@string.Join(' ', Focus.FailingPolicies.Select(DataValue.Of))" title="@UiText.StatusPoliciesFailedTitle(Focus.FailingPolicies)">@UiText.StatusPoliciesFailed(Focus.FailingPolicies.Count)</span>
+        }
+        <span class="status-item" data-status="runs" title="@UiText.StatusRunsTooltip">@UiText.StatusRuns(_view.RunningRuns, _view.TotalRuns)</span>
+        <button type="button" class="status-item status-link status-config" data-status="config" data-active="@(_view.ObservationConfigurationProblems > 0 ? "true" : "false")" title="@UiText.StatusConfigTooltip(_view.ObservationConfigurationTargets.Count > 0)" disabled="@(_view.ObservationConfigurationTargets.Count == 0)" @onclick="JumpToNextObservationConfigurationProblem">@UiText.StatusConfig(_view.ObservationConfigurationProblems)</button>
+        @* Held marks show infinite and finite separately: infinite always (0 in a weak color), finite only while there are any. A click cycles through the statements held infinitely (a finite wait passes if left alone). *@
+        <button type="button" class="status-item status-link" data-status="held" data-active="@(_view.Held.Count > 0 ? "true" : "false")" disabled="@(_view.Held.Count == 0)" title="@UiText.StatusHeldTooltip(_view.HeldThreads, _view.HeldFiniteThreads)" @onclick="JumpToNextHeld"><HeldMark Count="new HeldCount(_view.HeldThreads, _view.HeldFiniteThreads)" ShowZero="true" /></button>
+        @if (Problems.Of(RequestOrigin.StatusBar) is { } problem)
+        {
+            <span class="status-item status-request-problem" data-status="requestProblem" data-request-problem="@DataValue.Of(problem)">@UiText.RequestProblemText(problem)</span>
+        }
+        @* Usage (just left of loss: read in the order usage → loss). A click opens the breakdown popover, not a pane. *@
+        <button type="button"
+                class="status-item status-link status-usage"
+                data-status="usage"
+                data-usage-percent="@_usage.Item.Percent"
+                data-usage-kind="@(_usage.Item.Kind is { } kind ? DataValue.Of(kind) : null)"
+                data-usage-level="@DataValue.Of(_usage.Item.Level)"
+                title="@UiText.StatusUsageTooltip"
+                @onclick="OpenUsage">@UiText.StatusUsage(_usage.Item)</button>
+        @if (_usage.Item.BackSeconds is { } back)
+        {
+            <span class="status-item status-usage-back" data-status="usageBack" data-back-seconds="@((long)back)" title="@UiText.StatusUsageBackTooltip">@UiText.StatusUsageBack(back)</span>
+        }
+        <span class="status-item" data-status="loss" title="@UiText.StatusLossTooltip(_view.IncompleteRuns)">@UiText.StatusLoss(_view.Loss, _view.IncompleteRuns)</span>
+        <button type="button" class="status-item status-link status-notices" data-status="notices" data-active="@(_view.Notices > 0 ? "true" : "false")" data-notices-dropped="@(_view.DroppedNotices > 0 ? _view.DroppedNotices : null)" title="@UiText.StatusNoticesTooltip(_view.DroppedNotices, _view.LatestNotice is not null)" disabled="@(_view.LatestNotice is null)" @onclick="JumpToLatestNotice">@UiText.StatusNotices(_view.Notices)</button>
+    </span>
+</div>
+@if (_usageAt is { } at)
+{
+    <UsagePopover View="_usage" Text="_usageTexts" X="at.X" Y="at.Y" OnDismiss="CloseUsage" OnJump="JumpToUsageRow" OnMenu="OpenUsageRowMenu" />
+}
+
+@code {
+    private RenderScheduler _render = default!;
+    private StatusBarView _view = StatusBarView.Empty;
+    private UsageView _usage = UsageView.Empty;
+    private int _heldCursor;
+    private int _observationConfigurationCursor;
+
+    // Where the usage popover was opened. null if closed.
+    private (double X, double Y)? _usageAt;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        _usageTexts = CreateUsageTexts();
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Problems.Changed += OnFocusChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Problems.Changed -= OnFocusChanged;
+    }
+
+    // Counts are from the debugger scope (live runs), and the summary of the Focus is from the run lineage read in the mode of the Focus.
+    private void Rebuild()
+    {
+        _view = StatusBarProjection.Build(Store.Runs, Store.ObservationConfiguration, Store.Notices, Focus, FocusRuns.Of(Store, Focus));
+        _usage = UsageProjection.Build(Store.Runs, Focus);
+    }
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void OpenUsage(MouseEventArgs args) => _usageAt = (args.ClientX, args.ClientY);
+
+    private void CloseUsage() => _usageAt = null;
+
+    // A heavy Tracepoint row: moves the Focus to that statement (the popover stays open). A statement not in the Map has nowhere to jump to.
+    // Usage is the current value of live runs, so it goes to now, like held (jumping while viewing a Recording, that run is not where we read).
+    private void JumpToUsageRow(UsageStatementRow row)
+    {
+        if (row.Place is { } place)
+        {
+            Focus.ReturnToLive(row.RunId, row.BuildId, place.FileIndex, methodIndex: null, row.StatementId);
+        }
+    }
+
+    // Right-click on a row: closes the popover and opens the operation menu of that statement (the same menu as statement rows in other panes). Statements of a project without a key have no menu.
+    private void OpenUsageRowMenu(UsagePopover.RowMenu menu)
+    {
+        _usageAt = null;
+        if (Store.Runs.FirstOrDefault(run => run.RunId == menu.Row.RunId)?.FindProject(menu.Row.BuildId) is { } project
+            && Operations.StatementTargetOf(project, menu.Row.RunId, menu.Row.StatementId) is { } target)
+        {
+            Operations.OpenMenu(target, RequestOrigin.StatusBar, menu.ClientX, menu.ClientY);
+        }
+    }
+
+    private UsagePopoverTexts _usageTexts = default!;
+
+    private UsagePopoverTexts CreateUsageTexts() => new(
+        UiText.UsageLabel,
+        UiText.UsageTitle,
+        UiText.UsageWindow,
+        UiText.UsageSubtitle,
+        UiText.UsageEmpty,
+        UiText.UsageGroupName,
+        UiText.UsageGroupNote,
+        UiText.UsageMeterName,
+        UiText.UsageMeterTooltip,
+        UiText.UsagePercent,
+        UiText.UsageAmount,
+        UiText.UsageNone,
+        UiText.UsageBusiestThread,
+        UiText.UsageBusiestThreadValue,
+        UiText.UsageBusiestThreadTooltip,
+        UiText.UsageSendCycle,
+        UiText.UsageSendCycleValue,
+        UiText.UsageSendCycleTooltip,
+        UiText.UsageScreen,
+        UiText.UsageScreenTooltip,
+        UiText.UsageFiles,
+        UiText.UsageFilesTooltip,
+        UiText.UsageScreenSpan,
+        UiText.UsageMemory,
+        UiText.UsageFilesSpan,
+        UiText.UsageFilesShortenedBySize,
+        UiText.UsageHitsColumn,
+        UiText.UsageDataColumn,
+        UiText.UsageTimeColumn,
+        UiText.UsageStatementTooltip,
+        UiText.UsageUnknownPlace,
+        UiText.UsageDuration,
+        UiText.UsageTimeTooltip,
+        UiText.UsageDetailToggle,
+        UiText.UsageLocals);
+
+    private void Render()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    // With several held, each click moves to the next (first → second → … → first).
+    private void JumpToNextHeld()
+    {
+        if (_view.Held.Count == 0)
+        {
+            return;
+        }
+
+        var target = _view.Held[_heldCursor % _view.Held.Count];
+        _heldCursor++;
+
+        // The held count is the present of the whole debugger, so a click goes to now (where to read = LIVE, position in time = latest).
+        // Jumping while staying at a pinned tick or in a Recording, the destination panes show the facts of that time, so there is no held mark.
+        Focus.ReturnToLive(target.RunId, target.BuildId, target.FileIndex, methodIndex: null, target.StatementId);
+    }
+
+    // Cycles through the configuration problems that can jump to a statement (Invalid, rejected compile). Unbound and persistence failures are only in the count (nowhere to jump to).
+    private void JumpToNextObservationConfigurationProblem()
+    {
+        if (_view.ObservationConfigurationTargets.Count == 0)
+        {
+            return;
+        }
+
+        var target = _view.ObservationConfigurationTargets[_observationConfigurationCursor % _view.ObservationConfigurationTargets.Count];
+        _observationConfigurationCursor++;
+        Focus.JumpToStatement(target.RunId, target.BuildId, target.FileIndex, target.StatementId);
+    }
+
+    // To the destination of the latest valid Notice. The statement if it resolves to a statement, run + project if up to a project, or the run if only a run.
+    private void JumpToLatestNotice()
+    {
+        if (_view.LatestNotice is not { } target)
+        {
+            return;
+        }
+
+        if (target is { BuildId: { } buildId, FileIndex: { } fileIndex, StatementId: { } statementId })
+        {
+            Focus.JumpToStatement(target.RunId, buildId, fileIndex, statementId);
+        }
+        else
+        {
+            Focus.SelectRun(target.RunId, target.BuildId, fileIndex: null);
+        }
+    }
+}

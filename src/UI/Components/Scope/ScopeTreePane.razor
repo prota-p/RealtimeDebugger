@@ -1,0 +1,234 @@
+@* Explorer: the focused run in the heading (open it to choose another run), and below it the project › file tree of the focused run. The side that causes Focus changes (selecting a run or file); never writes facts.
+   Right-click on a project / file row is the operation menu of the place (shown by ObjectOperations). Run rows have no menu.
+   The expansion state and whether the run list is open are temporary states of this pane only (not persisted). The mode of the Focus chooses where to read (live runs, or the runs of the opened Recording). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IUiText UiText
+@inject ILogger<ScopeTreePane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+
+<div class="scope-tree" data-pane-content="Explorer">
+    @* Notice bar: failed requests made from the menu of a row (including those from the `Screenshot` target dialog). *@
+    @if (Problems.Of(RequestOrigin.Explorer) is { } problem)
+    {
+        <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+    }
+    @if (_runs.Focused is not { } header)
+    {
+        <EmptyState Message="@UiText.NoRunsConnected" />
+    }
+    else
+    {
+        @* The heading is outside the virtualized list, so it does not move when the tree scrolls. *@
+        <div class="explorer-runs">
+            <div data-explorer-run="focused">
+                <ScopeRowView Row="header"
+                              UnboundTitle="UiText.UnboundTooltip"
+                              HeatTitle="@UiText.HeatTooltip"
+                              HeldTitle="UiText.HeldCountTooltip"
+                              RecordGapTitle="@RecordGapTitleOf(header)"
+                              TerminatedLabel="@UiText.RunTerminated"
+                              AmbiguousLabel="UiText.RunFollowAmbiguous"
+                              AmbiguousTitle="UiText.RunFollowAmbiguousTooltip"
+                              DisplayLagLabel="@UiText.RunDisplayLagLabel"
+                              DisplayLagTitle="UiText.RunDisplayLagTitle"
+                              OnSelect="ToggleRunList"
+                              OnToggle="ToggleRunList" />
+            </div>
+            @foreach (var other in _runs.Others)
+            {
+                <div @key="other.Node.Key" data-explorer-run="other">
+                    <ScopeRowView Row="other"
+                                  UnboundTitle="UiText.UnboundTooltip"
+                                  HeatTitle="@UiText.HeatTooltip"
+                                  HeldTitle="UiText.HeldCountTooltip"
+                                  RecordGapTitle="@RecordGapTitleOf(other)"
+                                  TerminatedLabel="@UiText.RunTerminated"
+                                  DisplayLagLabel="@UiText.RunDisplayLagLabel"
+                                  DisplayLagTitle="UiText.RunDisplayLagTitle"
+                                  OnSelect="SwitchRun" />
+                </div>
+            }
+        </div>
+        <div class="scope-tree-rows">
+            <VirtualizedList TItem="ScopeRow" Count="_structure.Count" ItemAt="RowAt" ItemSize="RowHeight.Px">
+                <ItemContent Context="row">
+                    <ScopeRowView Row="row"
+                                  UnboundTitle="UiText.UnboundTooltip"
+                                  HeatTitle="@UiText.HeatTooltip"
+                                  HeldTitle="UiText.HeldCountTooltip"
+                                  ProjectKeyMissingTitle="@UiText.ObservationConfigurationProjectKeyMissing"
+                                  UnreadableTitle="@UnreadableTitleOf(row)"
+                                  TerminatedLabel="@UiText.RunTerminated"
+                                  OnSelect="Select"
+                                  OnToggle="Toggle"
+                                  OnMenu="OpenMenu" />
+                </ItemContent>
+            </VirtualizedList>
+        </div>
+    }
+</div>
+
+@code {
+    private RenderScheduler _render = default!;
+    private readonly HashSet<ScopeNodeKey> _collapsed = [];
+    private ExplorerRuns _runs = ExplorerRuns.None;
+    private bool _runListOpen;
+
+    // The structure changes only with added / removed projects, where to read (mode), the focused run and the expansion state. It is not rebuilt every tick, but judged by the sign of additions / removals (project count) and where to read.
+    private IReadOnlyList<ScopeNode> _structure = [];
+    private int _structureProjectCount = -1;
+    private (FocusMode Mode, string? RecordingId, Guid? RunId) _structureSource;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Problems.Changed += OnProblemsChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Problems.Changed -= OnProblemsChanged;
+    }
+
+    private void OnProblemsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Rebuild()
+    {
+        var runs = FocusRuns.Of(Store, Focus);
+        _runs = ScopeTreeProjection.BuildRuns(runs.Runs, Store.Runs, Focus.RunId, Focus.Mode, _runListOpen);
+        var focused = Focus.RunId is { } runId ? runs.FindRun(runId) : null;
+        var projectCount = focused is null ? -1 : focused.Projects.Count + runs.UnreadableProjectsOf(focused.RunId).Count;
+        var source = (Focus.Mode, Focus.RecordingId, Focus.RunId);
+        if (projectCount != _structureProjectCount || source != _structureSource)
+        {
+            _structure = ScopeTreeProjection.BuildStructure(runs, Focus.RunId, _collapsed);
+            _structureProjectCount = projectCount;
+            _structureSource = source;
+        }
+    }
+
+    private void RebuildStructure()
+    {
+        _structureProjectCount = -2;
+        Rebuild();
+    }
+
+    // Only visible rows go through here. Looks up the run from the structure and adds the heat and selection of the moment.
+    private ScopeRow RowAt(int index)
+    {
+        var node = _structure[index];
+        var run = FocusRuns.Of(Store, Focus).FindRun(node.Key.RunId);
+
+        return run is null
+            ? new ScopeRow(node, HeatSummary.Cold, IsRunning: false, IsSelected: false)
+            : ScopeTreeProjection.BuildRow(node, run, Focus.BuildId, Focus.FileIndex, Store.FindRun(node.Key.RunId)?.IsRunning ?? false);
+    }
+
+    // The reason for the mark of an unreadable project (the read failure held by the run of the Recording).
+    private string? UnreadableTitleOf(ScopeRow row)
+        => row.IsUnreadable
+           && FocusRuns.Of(Store, Focus).FindRun(row.Node.Key.RunId)?.RecordingReadIssues.FirstOrDefault(issue => issue.BuildId == row.Node.Key.BuildId) is { } issue
+            ? UiText.RecordingProjectUnreadable(issue)
+            : null;
+
+    // The reason for the mark of a run with loss in its record (the same sentence as the first row of the Trace Log).
+    private string? RecordGapTitleOf(ScopeRow row)
+        => row.HasRecordGap && FocusRuns.Of(Store, Focus).FindRun(row.Node.Key.RunId) is { } run
+            ? UiText.RunRecordGapTitle(run.Unrecorded, run.End, run.RecordingReadIssues, run.RecordingNodeReadIssue)
+            : null;
+
+    // The heading re-renders on changes of any run (whether other runs are alive and their heat are also in the list). Comes from the observation thread, so it is coalesced and returned to the renderer.
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    private void Select(ScopeNode node)
+    {
+        if (node.Key.Kind == ScopeNodeKind.File)
+        {
+            Focus.SelectFile(node.Key.RunId, node.Key.BuildId, node.Key.FileIndex);
+        }
+        else if (node.Key.Kind == ScopeNodeKind.Project
+                 && FocusRuns.Of(Store, Focus).FindRun(node.Key.RunId)?.FindProject(node.Key.BuildId) is not null)
+        {
+            // An unreadable project (without a snapshot) is not made the place. There is nothing to draw from.
+            Focus.SelectProject(node.Key.RunId, node.Key.BuildId);
+        }
+    }
+
+    /// <summary>Right-click on a project / file row: opens the operation menu of that place at the clicked point (ObjectOperations owns the items and execution).</summary>
+    private void OpenMenu(ScopeRowView.RowMenu menu)
+    {
+        var key = menu.Node.Key;
+        if (FocusRuns.Of(Store, Focus).FindRun(key.RunId)?.FindProject(key.BuildId) is not { } project)
+        {
+            return;
+        }
+
+        var map = project.InstrumentationMap;
+        OperationTarget? target = key.Kind switch
+        {
+            ScopeNodeKind.Project => new ProjectPlaceOperationTarget(key.RunId, key.BuildId, project.ProjectName,
+                map.ProjectStableKey is { Length: > 0 } projectKey ? projectKey : null, map.ProjectAbsolutePath),
+            ScopeNodeKind.File when key.FileIndex >= 0 && key.FileIndex < map.FileMappings.Count =>
+                new FilePlaceOperationTarget(key.RunId, key.BuildId, key.FileIndex, map.FileMappings[key.FileIndex].FileRelativePath),
+            _ => null,
+        };
+        if (target is not null)
+        {
+            Operations.OpenMenu(target, RequestOrigin.Explorer, menu.ClientX, menu.ClientY);
+        }
+    }
+
+    private void Toggle(ScopeNode node)
+    {
+        if (!_collapsed.Remove(node.Key))
+        {
+            _collapsed.Add(node.Key);
+        }
+
+        RebuildStructure();
+        StateHasChanged();
+    }
+
+    // Clicking either the heading row or the arrow opens / closes it. If there are no other runs, there is nothing to open.
+    private void ToggleRunList(ScopeNode node)
+    {
+        if (!node.HasChildren)
+        {
+            return;
+        }
+
+        _runListOpen = !_runListOpen;
+        Rebuild();
+        StateHasChanged();
+    }
+
+    // Switching the run = the main display of all panes switches. Only the run is changed; the place is not rewritten (the Focus Place Policy resolves it in the destination run).
+    private void SwitchRun(ScopeNode node)
+    {
+        _runListOpen = false;
+        if (FocusRuns.Of(Store, Focus).FindRun(node.Key.RunId) is { } target)
+        {
+            Focus.SwitchRun(target.RunId);
+        }
+
+        Rebuild();
+        StateHasChanged();
+    }
+}

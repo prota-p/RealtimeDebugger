@@ -1,0 +1,45 @@
+@* Column headers of the Trace Log. Column widths are aligned by the same CSS variables as the rows (owned by the pane). A width grip is at the border between Place and the next column (dragging fixes the width. The view options return it to auto).
+   Right-click on the headers opens the view options popover of the pane (the same as `⋯` in the pane heading) at the clicked point. *@
+
+<div class="trace-columns" data-trace-columns @oncontextmenu="OpenOptionsAsync" @oncontextmenu:preventDefault="true">
+    <span class="trace-fresh"></span>
+    @foreach (var column in Columns)
+    {
+        <span class="trace-column-name" data-column-header="@DataValue.Of(column)" title="@ColumnTitle?.Invoke(column)">@ColumnName(column)</span>
+        @if (column == TraceLogColumn.Place)
+        {
+            <span class="trace-column-grip"
+                  data-place-width="@(View.PlaceWidth.IsFixed ? "fixed" : "auto")"
+                  title="@GripTitle">
+                <SplitterHandle Orientation="SplitterOrientation.Vertical" OnDragDelta="OnDragPlace" />
+            </span>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public TraceLogOrderView View { get; set; } = TraceLogOrderView.Default;
+
+    [Parameter, EditorRequired]
+    public Func<TraceLogColumn, string> ColumnName { get; set; } = column => column.ToString();
+
+    [Parameter]
+    public string? GripTitle { get; set; }
+
+    /// <summary>Hover of a header (what the column holds).</summary>
+    [Parameter]
+    public Func<TraceLogColumn, string>? ColumnTitle { get; set; }
+
+    /// <summary>Amount the width grip of Place was moved (px).</summary>
+    [Parameter]
+    public EventCallback<double> OnDragPlace { get; set; }
+
+    /// <summary>Right-click on the headers = opens the view options popover (coordinates of the clicked point).</summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnOpenOptions { get; set; }
+
+    private IEnumerable<TraceLogColumn> Columns => Enum.GetValues<TraceLogColumn>().Where(View.Shows);
+
+    private Task OpenOptionsAsync(MouseEventArgs e) => OnOpenOptions.InvokeAsync(e);
+}

@@ -1,0 +1,79 @@
+@* Hover texts for the whole screen. The texts stay where they are written (`title`, and the label of a mark); this Part only shows them sooner and in the
+   look of the screen (the browser's own hover takes about a second, and neither its delay nor its look can be set from a page).
+   Without JS (bUnit, a lost connection) the browser's hover remains. Draws nothing. C# owns how to remove the listeners. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@code {
+    private const string ModulePath = "./_content/RealtimeDebugger.UI/Components/Shared/HoverTips.razor.js";
+
+    /// <summary>How long the pointer rests on something before its text shows.</summary>
+    public static readonly TimeSpan Rest = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>After a text was hidden, the next one shows at once within this time (moving along a row of buttons).</summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(500);
+
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _subscription;
+    private bool _disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            var subscription = await _module.InvokeAsync<IJSObjectReference>("listen", Rest.TotalMilliseconds, Grace.TotalMilliseconds);
+            if (_disposed)
+            {
+                // Disposed while awaiting (never leave the listeners attached).
+                await StopAsync(subscription);
+                return;
+            }
+
+            _subscription = subscription;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+            // Without a rendering surface there is no pointer either.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_subscription is { } subscription)
+        {
+            _subscription = null;
+            await StopAsync(subscription);
+        }
+
+        if (_module is { } module)
+        {
+            _module = null;
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private static async ValueTask StopAsync(IJSObjectReference subscription)
+    {
+        try
+        {
+            await subscription.InvokeVoidAsync("stop");
+            await subscription.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+        }
+    }
+}

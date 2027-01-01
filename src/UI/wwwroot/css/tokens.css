@@ -1,0 +1,86 @@
+/* Theme tokens. All colors, spacing, and typefaces of the UI go through these variables (never write raw color values on the component side).
+   Defines only one set, the dark theme. If a light theme is needed, add one set of values here. */
+
+:root {
+    /* Base. The background shows structure by steps of gray brightness (from darkest: page < pane < group < heading). Only "here now" (selection, heat) has a colored background. */
+    --bg-page: #181818;
+    --bg: #1e1e1e;
+    --bg-group: #26262a;
+    --bg-header: #2d2d30;
+    --bg-input: #2a2a2a;
+    --bg-control: #333337;
+    --bg-hover: #37373d;
+    --fg: #d4d4d4;
+    --fg-muted: #8a8a8a;
+    --border: #3c3c3c;
+    --border-row: #303030;
+    --border-strong: #545454;
+
+    /* Floating surfaces (popover cards, operation menus, view options, toolbar menus, buttons floating over lists). One set of a background brighter than the pane below, a clear border, and a shadow; everything that floats uses it. */
+    --bg-elevated: #2f2f34;
+    --border-elevated: #6b6b6b;
+    --shadow-elevated: 0 4px 14px rgb(0 0 0 / 60%);
+
+    /* Semantic */
+    --accent: #0a84ff;
+    --live: #4ec9b0;
+    --tracepoint: #c586c0;
+    --waitpoint: #dcdcaa;
+    --lost: #f48771;
+    --warning: #cca700;
+    --status-ok: #89d185;
+    --held: #ff7a59;
+    --danger: #f14c4c;
+    /* The screen is being captured (a filled mark: background, its edge, and the text on it). */
+    --capturing: #b3261e;
+    --capturing-edge: #e5534b;
+    --capturing-fg: #ffffff;
+    --overlay: rgb(0 0 0 / 50%);
+    --selection: #094771;
+    --selection-outline: #3794ff;
+
+    /* Heat levels (the background alpha is kept low, giving priority to readability; the band at the left edge tells the level) */
+    --heat-1: rgba(255, 200, 50, 0.04);
+    --heat-2: rgba(255, 200, 50, 0.072);
+    --heat-3: rgba(255, 200, 50, 0.104);
+    --heat-4: rgba(255, 200, 50, 0.136);
+    --heat-5: rgba(255, 200, 50, 0.168);
+    --heat-6: rgba(255, 200, 50, 0.2);
+    --heat-7: rgba(255, 200, 50, 0.232);
+    --heat-8: rgba(255, 200, 50, 0.264);
+    --heat-9: rgba(255, 200, 50, 0.296);
+    --heat-10: rgba(255, 200, 50, 0.328);
+    --heat-edge-1: rgba(255, 190, 40, 0.25);
+    --heat-edge-2: rgba(255, 190, 40, 0.333);
+    --heat-edge-3: rgba(255, 190, 40, 0.417);
+    --heat-edge-4: rgba(255, 190, 40, 0.5);
+    --heat-edge-5: rgba(255, 190, 40, 0.583);
+    --heat-edge-6: rgba(255, 190, 40, 0.666);
+    --heat-edge-7: rgba(255, 190, 40, 0.75);
+    --heat-edge-8: rgba(255, 190, 40, 0.833);
+    --heat-edge-9: rgba(255, 190, 40, 0.916);
+    --heat-edge-10: rgba(255, 190, 40, 1);
+
+    /* Density (high density is the default; when a relaxed mode is needed, replace only the values) */
+    --space-1: 2px;
+    --space-2: 4px;
+    --space-3: 8px;
+    --ui-font-size: 12px;
+    --code-font-size: 12px;
+    --line-height: 1.35;
+    --row-height: 18px;
+    /* Size of the observation marks (value recording, wait, expression, Observation Set, value read now). The same wherever they are placed */
+    --mark-size: 14px;
+    --pane-header-height: 22px;
+    --splitter-size: 4px;
+
+    /* Typefaces (local fonts only; browsers other than on Windows draw with the generic fallback) */
+    --font-ui: "Segoe UI", system-ui, Tahoma, sans-serif;
+    --font-code: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+    /* Syntax (the 4 categories of the minimal lexer) */
+    --syntax-keyword: #569cd6;
+    --syntax-string: #ce9178;
+    --syntax-comment: #6a9955;
+    --syntax-default: var(--fg);
+}

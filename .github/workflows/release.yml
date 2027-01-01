@@ -1,0 +1,502 @@
+# Makes the 3 packages from the version in src/Packaging.props (RtdReleaseVersion) and releases them.
+# - Releasing (repository variable RTD_PUBLISH = true; runs on every push to main): if the version is on nuget.org for neither package and not tagged,
+#   tests, packs, signs the Unity tarball, publishes the 2 NuGet packages (Trusted Publishing, no stored API key), tags v<version> and creates the GitHub Release.
+#   A merge that does not raise the version releases nothing.
+# - Dry run (run by hand without RTD_PUBLISH): the same up to the checks, then a draft Release (no tag, visible only to those who can write) holds everything.
+#   Nothing goes to nuget.org.
+#
+# Jobs, so that code from the repository and its dependencies never runs where a credential is, and the tests never run where the packages are made:
+# - plan: decides the version and whether to release. Runs no code from the repository or its dependencies, so the other jobs can trust its answer
+# - test: all tests and the license check. No secret
+# - native-linux: only compiles the rewriter ahead of time for Linux (Native AOT cannot build for another OS). No secret
+# - test-linux: checks that very file (what it writes, and a build with the package on Linux). No secret
+# - pack: a fresh checkout that only packs, with the Linux rewriter from native-linux. No secret
+# - sign: holds the Unity key and runs only the pinned UPM CLI
+# - verify: checks the signed tarball with our code and lists what will be published (what the approver reads). No secret
+# - publish: holds the publishing rights (OIDC for nuget.org, writing tags and Releases). Runs no code from the repository; publishes only the expected files
+# A compromised pack can still change what it packs; these jobs keep it from the credentials. The last stop is the approval of the nuget environment.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip-tests:
+        description: Dry run only. Skip the tests (when CI already passed on the same commit)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Releases run one after another. A dry run has its own group, so starting one never cancels a release waiting in the queue
+concurrency:
+  group: release-${{ github.event_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  PACKAGE_DIRECTORY: artifacts/pack/unity/com.prota-p.realtimedebugger
+
+jobs:
+  plan:
+    if: vars.RTD_PUBLISH == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      run: ${{ steps.version.outputs.run }}
+      dry-run: ${{ steps.version.outputs.dry-run }}
+    steps:
+      # Pin external actions by commit SHA (tags can be moved)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the version as data (no MSBuild, so nothing from the repository runs)
+      - name: Is this version already released?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RTD_PUBLISH: ${{ vars.RTD_PUBLISH }}
+        run: |
+          version=$(python3 -I -c "import xml.etree.ElementTree as E; print(E.parse('src/Packaging.props').getroot().find('.//RtdReleaseVersion').text.strip())")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then echo "::error::unexpected version '$version'"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          dry_run=true
+          if [ "$RTD_PUBLISH" = true ]; then dry_run=false; fi
+          echo "dry-run=$dry_run" >> "$GITHUB_OUTPUT"
+          lower=$(echo "$version" | tr '[:upper:]' '[:lower:]')
+          published=0
+          for id in realtimedebugger.instrumentation realtimedebugger; do
+            code=$(curl -sS -o "$RUNNER_TEMP/$id.json" -w '%{http_code}' "https://api.nuget.org/v3-flatcontainer/$id/index.json")
+            case "$code" in
+              200) if grep -Fq "\"$lower\"" "$RUNNER_TEMP/$id.json"; then published=$((published + 1)); echo "$id $version is on nuget.org"; fi ;;
+              404) ;;
+              *) echo "::error::nuget.org answered $code for $id"; exit 1 ;;
+            esac
+          done
+          # Only 404 means no tag; any other failure stops rather than releasing over a tag that exists
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/v$version")
+          case "$code" in
+            200) tagged=true ;;
+            404) tagged=false ;;
+            *) echo "::error::GitHub answered $code for the tag v$version"; exit 1 ;;
+          esac
+          if [ "$dry_run" = true ]; then
+            echo "Dry run of $version (nothing goes to nuget.org)."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "$published" = 2 ] && [ "$tagged" = true ]; then
+            echo "$version is already released; nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$published" = 0 ] && [ "$tagged" = false ]; then
+            echo "Releasing $version."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            # A release that stopped halfway (nuget.org cannot take a version back), or a tag made by hand. A person decides:
+            # if both packages are out and only the Release is missing, create the Release by hand from the artifacts of the failed run; otherwise raise the version
+            echo "::error::$version is on nuget.org for $published of the 2 packages, and the tag v$version exists: $tagged. A person decides how to finish (see the comment in release.yml)"
+            exit 1
+          fi
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same SDKs as ci.yml (see the comments there). No caches in this workflow: what it releases is built only from the commit and from nuget.org
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+
+      # A release always runs the tests; only a dry run may skip them
+      - name: Build and test
+        if: ${{ !(needs.plan.outputs.dry-run == 'true' && inputs.skip-tests) }}
+        run: dotnet dev.cs test
+
+      # The license check reads the restored packages, which the tests would have restored
+      - name: Restore (tests skipped)
+        if: needs.plan.outputs.dry-run == 'true' && inputs.skip-tests
+        run: dotnet restore RealtimeDebugger.slnx
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: License check
+        run: dotnet tool run noticeforge check -c noticeforge.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # The instrumentation package holds the rewriter compiled ahead of time for Windows and for Linux. The pack job (Windows) compiles its own;
+  # the one for Linux is compiled here. Like pack, this job runs no tests: it makes a file that is released
+  native-linux:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      runtime: ${{ steps.hash.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+
+      - name: Compile the rewriter ahead of time
+        run: dotnet dev.cs pack native artifacts/native
+
+      # The hash travels as a job output, not with the artifact: the jobs that take the file compare it, so a file
+      # that another job put under the same artifact name is not accepted.
+      # So does the version of the .NET runtime inside the executable: pack names one version in the notices and stops if Windows got another
+      - name: Hash the Linux rewriter
+        id: hash
+        run: |
+          echo "sha256=$(sha256sum artifacts/native/linux-x64/RealtimeDebugger.Transformation | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "runtime=$(cat artifacts/native/linux-x64/runtime-version.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the Linux rewriter
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transformer-linux-x64
+          path: artifacts/native/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Checks the file that native-linux made, not another compile of it: that the rewriter writes, byte for byte, what the one that dotnet runs
+  # writes, and that an app builds with the package on Linux. Not skipped by skip-tests: CI runs on Windows only, so nothing else checks it
+  test-linux:
+    needs: [plan, native-linux]
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RTD_TEST_NATIVE_TRANSFORMERS: ${{ github.workspace }}/artifacts/native
+      EXPECTED_SHA256: ${{ needs.native-linux.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: transformer-linux-x64
+          path: artifacts/native
+
+      - name: Is this the file native-linux made?
+        run: echo "$EXPECTED_SHA256  artifacts/native/linux-x64/RealtimeDebugger.Transformation" | sha256sum -c -
+
+      # The solution has net10.0-windows projects
+      - name: Build the tests
+        run: dotnet build tests/Integration/RealtimeDebugger.Tests.Integration.csproj -p:EnableWindowsTargeting=true
+
+      # A filter that matches nothing, or a skipped test, would also end with 0: both tests must have run
+      - name: Check what the Linux rewriter writes
+        run: |
+          dotnet run --no-build --project tests/Integration/RealtimeDebugger.Tests.Integration.csproj -- -failSkips \
+            -method RealtimeDebugger.Tests.Integration.Packaging.NativeTransformerE2ETests.NativeAndPortableTransformers_ShouldWriteTheSameBytes \
+            -method RealtimeDebugger.Tests.Integration.Packaging.NativeTransformerE2ETests.PackageBuild_ShouldUseTheNativeTransformer_AndFallBackWhenItCannotRun \
+            | tee "$RUNNER_TEMP/test-linux.log"
+          grep -q 'Total: 2, Errors: 0, Failed: 0, Skipped: 0' "$RUNNER_TEMP/test-linux.log"
+
+  # A fresh runner and checkout: nothing the tests ran (their dependencies, browsers, processes) can reach the packages
+  pack:
+    needs: [plan, native-linux]
+    if: needs.plan.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+
+      # pack writes the notice files with NoticeForge
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: transformer-linux-x64
+          path: ${{ runner.temp }}/native
+
+      - name: Is this the file native-linux made?
+        env:
+          EXPECTED_SHA256: ${{ needs.native-linux.outputs.sha256 }}
+          EXPECTED_RUNTIME: ${{ needs.native-linux.outputs.runtime }}
+        run: |
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/native/linux-x64/RealtimeDebugger.Transformation" | sha256sum -c -
+          [ -n "$EXPECTED_RUNTIME" ] && [ "$(cat "$RUNNER_TEMP/native/linux-x64/runtime-version.txt")" = "$EXPECTED_RUNTIME" ]
+
+      # The bare version. The Unity package is left assembled in artifacts/pack/unity/ for the sign job.
+      # pack stops unless both packages hold the rewriter for Windows and for Linux, each an executable of that OS
+      - name: Pack
+        run: dotnet dev.cs pack --release --native "$RUNNER_TEMP/native"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Upload the NuGet packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget
+          path: |
+            artifacts/pack/packages/*.nupkg
+            artifacts/pack/packages/*.snupkg
+          if-no-files-found: error
+          retention-days: 7
+
+      # Without hidden files: a .git brought in here would decide the repository and commit that upm pack writes into the signed package
+      - name: Upload the assembled Unity package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unity-unsigned
+          path: ${{ env.PACKAGE_DIRECTORY }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs only what passed the tests
+  sign:
+    needs: [plan, test, test-linux, pack]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    # Holds the key of the Unity service account. The environment only accepts main, so a workflow edited on another branch cannot sign
+    environment: nuget
+    env:
+      # Unity's UPM CLI, pinned by version and by the SHA-256 that Unity publishes next to the zip (<zip>.sha256)
+      UPM_VERSION: v10.0.1
+      UPM_SHA256: a85272f7fef532aff6c415439abfd549a06d2fbcdb5400cb9fbdbf7caafc2bec
+      # The Unity organization prota-p (its name is shown as the signer in the Package Manager). Not a secret
+      UNITY_ORGANIZATION_ID: '15669398813219'
+    steps:
+      # upm pack writes the git origin and commit of the folder into package.json (repository), so the folder is put inside a checkout of the commit.
+      # Checking out runs no code from the repository, and nothing from it runs in this job
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unity-unsigned
+          path: ${{ env.PACKAGE_DIRECTORY }}
+
+      - name: Install Unity's UPM CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o upm.zip "https://cdn.packages.unity.com/upm-cli/releases/$UPM_VERSION/upm-windows-x64.zip"
+          echo "$UPM_SHA256  upm.zip" | sha256sum -c -
+          # The zip has Windows paths; let PowerShell extract it as Unity's installer does
+          pwsh -NoProfile -Command "Expand-Archive -Path upm.zip -DestinationPath upm"
+
+      # The only step that gets the key
+      - name: Sign the Unity package
+        env:
+          UPM_SERVICE_ACCOUNT_KEY_ID: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_ID }}
+          UPM_SERVICE_ACCOUNT_KEY_SECRET: ${{ secrets.UPM_SERVICE_ACCOUNT_KEY_SECRET }}
+        run: |
+          mkdir -p artifacts/release
+          "$RUNNER_TEMP/upm/UnityPackageManager.exe" pack "$PACKAGE_DIRECTORY" --organization-id "$UNITY_ORGANIZATION_ID" --destination artifacts/release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unity-signed
+          path: artifacts/release/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    needs: [plan, pack, sign]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.101
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unity-unsigned
+          path: ${{ env.PACKAGE_DIRECTORY }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unity-signed
+          path: artifacts/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget
+          path: artifacts/nuget
+
+      # Only the signature and repository were added, and repository names this repository and commit
+      - name: Check the signed Unity package
+        run: dotnet dev.cs unity verify-signed "artifacts/release/com.prota-p.realtimedebugger-$VERSION.tgz" --version "$VERSION" --repository "https://github.com/$GITHUB_REPOSITORY" --revision "$GITHUB_SHA"
+
+      # Made here from the artifacts, not by the job that made them: this is what the approver of the nuget environment reads
+      - name: List what will be published
+        run: |
+          signed="artifacts/release/com.prota-p.realtimedebugger-$VERSION.tgz"
+          {
+            echo "## $VERSION from $GITHUB_SHA"
+            echo '```'
+            sha256sum artifacts/nuget/* "$signed"
+            echo '```'
+            for package in artifacts/nuget/*.nupkg; do
+              echo "### $(basename "$package")"
+              echo '```'
+              # The Windows runner has 7-Zip but no unzip
+              7z e -so "$package" '*.nuspec'
+              echo   # the nuspec has no trailing newline; without this the closing fence joins its last line
+              7z l -ba "$package"
+              echo '```'
+            done
+            echo "### $(basename "$signed")"
+            echo '```'
+            tar -xOzf "$signed" package/package.json
+            echo
+            tar -tvzf "$signed"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The nuget.org Trusted Publishing policy requires this environment, and the environment only accepts main
+    environment: nuget
+    permissions:
+      contents: write   # tag and GitHub Release
+      id-token: write   # NuGet Trusted Publishing (OIDC)
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      # Also checked here, so that only the repository variable can turn a run into a release
+      PUBLISH: ${{ needs.plan.outputs.dry-run == 'false' && vars.RTD_PUBLISH == 'true' }}
+    steps:
+      # No checkout: only the files that the other jobs made are published
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget
+          path: dist/nuget
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unity-signed
+          path: dist/unity
+
+      # Exactly the files the version names, and each NuGet package has one nuspec that says that id and version.
+      # The key from Trusted Publishing could push any package of the owner, so nothing else may get through
+      - name: Check the files to publish
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then echo "::error::unexpected version '$VERSION'"; exit 1; fi
+          expected=$(printf '%s\n' \
+            "nuget/RealtimeDebugger.$VERSION.nupkg" \
+            "nuget/RealtimeDebugger.Instrumentation.$VERSION.nupkg" \
+            "nuget/RealtimeDebugger.Instrumentation.$VERSION.snupkg" \
+            "unity/com.prota-p.realtimedebugger-$VERSION.tgz" | sort)
+          actual=$(cd dist && find . -type f | sed 's|^\./||' | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::the files to publish are not the expected ones"
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
+          for id in RealtimeDebugger RealtimeDebugger.Instrumentation; do
+            python3 -I - "dist/nuget/$id.$VERSION.nupkg" "$id" "$VERSION" <<'PY'
+          import sys, zipfile, xml.etree.ElementTree as E
+          path, id, version = sys.argv[1:]
+          with zipfile.ZipFile(path) as z:
+              nuspecs = [n for n in z.namelist() if n.endswith(".nuspec") and "/" not in n]
+              if nuspecs != [f"{id}.nuspec"]:
+                  sys.exit(f"{path}: expected one nuspec {id}.nuspec at the root, found {nuspecs}")
+              metadata = E.fromstring(z.read(nuspecs[0])).find("{*}metadata")
+          actual = (metadata.findtext("{*}id"), metadata.findtext("{*}version"))
+          if actual != (id, version):
+              sys.exit(f"{path}: says {actual}, expected {(id, version)}")
+          PY
+          done
+
+      - name: NuGet login (Trusted Publishing)
+        if: env.PUBLISH == 'true'
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: prota-p
+
+      # Named files only. Pushes the .snupkg next to the instrumentation package as well
+      - name: Push to nuget.org
+        if: env.PUBLISH == 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          for id in RealtimeDebugger.Instrumentation RealtimeDebugger; do
+            dotnet nuget push "dist/nuget/$id.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          done
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(
+            "dist/nuget/RealtimeDebugger.Instrumentation.$VERSION.nupkg"
+            "dist/nuget/RealtimeDebugger.Instrumentation.$VERSION.snupkg"
+            "dist/nuget/RealtimeDebugger.$VERSION.nupkg"
+            "dist/unity/com.prota-p.realtimedebugger-$VERSION.tgz"
+          )
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          if [ "$PUBLISH" = true ]; then
+            gh release create "v$VERSION" "${files[@]}" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes $prerelease
+          else
+            # A draft creates no tag. The draft of the previous dry run of the same version is replaced
+            tag="dry-run-v$VERSION"
+            gh release delete "$tag" --yes 2>/dev/null || true
+            gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" --title "v$VERSION (dry run)" --generate-notes $prerelease
+          fi

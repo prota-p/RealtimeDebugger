@@ -1,0 +1,49 @@
+/* Filter breadcrumbs. Levels are pill buttons; those down to the filtering level are emphasized, and the levels beyond are dimmed. */
+
+/* Parts that shrink within the bar (the place shrinks first). If they do not fit, the bar wraps, and they never get narrower than the minimum width (never disappear entirely). */
+.trace-crumbs {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 6em;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.trace-crumbs[data-crumbs="place"] {
+    flex-shrink: 10;
+}
+
+/* The lead group (the order choice) never shrinks. */
+.trace-crumbs-fixed {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: visible;
+}
+
+/* The border between groups (set, place) has a gap and a line (so that the two groups do not look like one row). */
+.trace-crumbs + .trace-crumbs {
+    margin-left: var(--space-3);
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--border-strong);
+}
+
+/* The group names (Set, Place) are labels with a background. Distinguished by shape from levels (pills), and the lack of a border tells that they are not clickable. */
+.trace-crumbs-label {
+    flex: 0 0 auto;
+    padding: 0 var(--space-2);
+    border-radius: 3px;
+    background-color: var(--bg-page);
+    color: var(--fg);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.trace-crumb-separator {
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+}
+

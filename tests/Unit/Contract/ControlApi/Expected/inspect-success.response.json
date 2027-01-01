@@ -1,0 +1,58 @@
+{
+  "requestId": "req-0001",
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+  "projectStableKey": "src/Shop.Core",
+  "statementId": 0,
+  "expression": "order",
+  "status": "success",
+  "compilationResult": {
+    "statementId": 0,
+    "expression": "order",
+    "status": "accepted",
+    "errorSummary": ""
+  },
+  "errorSummary": "",
+  "result": {
+    "name": "order",
+    "typeName": "Shop.Order",
+    "summary": "Order #42",
+    "kind": "object",
+    "children": [
+      {
+        "name": "[0]",
+        "typeName": "Shop.Line",
+        "summary": "A-1 x 2",
+        "kind": "object",
+        "children": [],
+        "evaluationStatus": "ok",
+        "needsCast": true
+      },
+      {
+        "name": "_lines",
+        "typeName": "System.Int32",
+        "summary": "3",
+        "kind": "primitive",
+        "children": [],
+        "evaluationStatus": "ok",
+        "isNonPublic": true
+      }
+    ],
+    "evaluationStatus": "ok",
+    "childCastTypeName": "Shop.Order",
+    "sequence": {
+      "status": "taken",
+      "count": 1234,
+      "more": true,
+      "detail": ""
+    },
+    "originalLength": 4812,
+    "isNodeLimited": true
+  },
+  "extent": {
+    "depth": 1,
+    "elements": 100,
+    "chars": 256
+  },
+  "elapsedMicros": 1234
+}

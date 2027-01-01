@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- The library that RuntimeAsyncApp calls, with runtime async turned off (async becomes a state machine). Checks calls between runtime async and state machines in both directions -->
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+		<ProjectReference Include="..\..\..\src\Transformation\RealtimeDebugger.Transformation.csproj">
+			<ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+		</ProjectReference>
+	</ItemGroup>
+
+</Project>

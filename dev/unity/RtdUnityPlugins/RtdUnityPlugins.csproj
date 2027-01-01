@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+		Packaging project only for obtaining the closure of dependency DLLs to bring into Unity.
+		It has no source files. The output of `dotnet publish` (Instrumentation and its transitive dependencies) is
+		copied to Runtime/ by the Unity package (UnityPackage in DevCli).
+
+		It is outside dev/samples/, so it does not inherit the build-time instrumentation targets (instrumentation is not needed).
+	-->
+
+	<PropertyGroup>
+		<TargetFramework>netstandard2.1</TargetFramework>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<!-- By default for libraries, the DLLs of NuGet packages are not copied to the output, so enable it explicitly -->
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+	</PropertyGroup>
+
+	<!-- How the dependencies copied to Unity are brought in (pinned in the lock, failure on an inconsistency, failure on a vulnerability advisory). The same as src/ and tests/ -->
+	<Import Project="..\..\..\DependencyPolicy.props" />
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -1,0 +1,35 @@
+/* Appearance of the icon-only button. Icon owns the icon inside; here there are only the hit area and the background color.
+   When not clickable, it is hidden with its rectangle kept (it is used within rows, so removing it would shift the following columns). */
+
+.icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.icon-button:hover:enabled {
+    background-color: var(--bg-hover);
+    color: var(--fg);
+}
+
+.icon-button:disabled {
+    visibility: hidden;
+    cursor: default;
+}
+
+.icon-button-inline {
+    padding: var(--space-1);
+}
+
+/* The triangle that expands a row. As strong as the text of the row, so that it is not overlooked that it can be opened. */
+.icon-button-row {
+    flex: 0 0 auto;
+    color: var(--fg);
+    width: var(--row-height);
+    height: var(--row-height);
+}

@@ -1,0 +1,50 @@
+=== builds/b1b1b1b1-0000-4000-8000-00000000000a/ProjectInstrumentationMap.json （ビルドスナップショットの写し。中身は比べない）
+=== builds/b1b1b1b1-0000-4000-8000-00000000000a/build-snapshot.json （ビルドスナップショットの写し。中身は比べない）
+=== builds/b1b1b1b1-0000-4000-8000-00000000000a/source-snapshot/Checkout/Order.cs （ビルドスナップショットの写し。中身は比べない）
+=== recording-info.json
+{"frozenAt":"2026-09-28T12:10:00+00:00","note":"決済の直前でカクついた","runs":[{"directory":"20260928T115930Z_aaaaaaaa","runId":"aaaaaaaa-1111-4222-8333-444444444444","processId":100,"processName":"Shop.App","startedAt":"2026-09-28T11:59:30+00:00","projects":[{"name":"TestProject","project":"src/Shop.Core","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","directory":"projects/src/Shop.Core/b1b1b1b1-0000-4000-8000-00000000000a","tickRange":[11,12],"buildSnapshot":{"source":"complete"}}],"unrecorded":[],"notFrozen":[],"timeRange":["2026-09-28T12:00:01.1+00:00","2026-09-28T12:00:01.2+00:00"]}]}
+=== runs/20260928T115930Z_aaaaaaaa/execution-nodes.jsonl
+{"type":"meta","runId":"aaaaaaaa-1111-4222-8333-444444444444","processId":100,"tickRange":[11,12]}
+{"type":"node","node":5,"project":"src/Shop.Core","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","stmtId":0,"file":"Checkout/Order.cs","line":10,"method":"Order.Place","thread":7}
+{"type":"node","node":6,"parent":5,"project":"src/Shop.Core","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","stmtId":2,"file":"Checkout/Order.cs","line":20,"method":"Order.Cancel","thread":7}
+{"type":"node","node":7,"project":"src/Shop.Core","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","stmtId":2,"file":"Checkout/Order.cs","line":20,"method":"Order.Cancel","thread":8}
+=== runs/20260928T115930Z_aaaaaaaa/projects/src/Shop.Core/b1b1b1b1-0000-4000-8000-00000000000a/execution-timeline.jsonl
+{"type":"meta","project":"src/Shop.Core","runId":"aaaaaaaa-1111-4222-8333-444444444444","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","processId":100,"tickRange":[11,12],"frozenAt":"2026-09-28T12:10:00+00:00"}
+{"type":"tick","tick":11,"at":"2026-09-28T12:00:01.1+00:00"}
+{"type":"tick","tick":12,"at":"2026-09-28T12:00:01.2+00:00"}
+{"type":"method","file":"Checkout/Order.cs","method":"Order.Place","lastTickBefore":0,"ticks":[11,12]}
+{"type":"method","file":"Checkout/Order.cs","method":"Order.Cancel","lastTickBefore":0,"ticks":[12]}
+{"type":"stmt","file":"Checkout/Order.cs","line":10,"method":"Order.Place","stmtId":0,"lastTickBefore":0,"ticks":[11]}
+{"type":"stmt","file":"Checkout/Order.cs","line":12,"method":"Order.Place","stmtId":1,"lastTickBefore":0,"ticks":[12]}
+{"type":"stmt","file":"Checkout/Order.cs","line":20,"method":"Order.Cancel","stmtId":2,"lastTickBefore":0,"ticks":[12]}
+=== runs/20260928T115930Z_aaaaaaaa/projects/src/Shop.Core/b1b1b1b1-0000-4000-8000-00000000000a/trace-log.jsonl
+{"type":"meta","project":"src/Shop.Core","runId":"aaaaaaaa-1111-4222-8333-444444444444","buildId":"b1b1b1b1-0000-4000-8000-00000000000a","processId":100,"tickRange":[11,12],"frozenAt":"2026-09-28T12:10:00+00:00","gaps":[],"atStart":{"knownFromTick":0,"latest":[],"held":[],"waited":[]}}
+{"tick":11,"seq":1,"at":"2026-09-28T12:00:01.15+00:00","stmtId":0,"file":"Checkout/Order.cs","line":10,"method":"Order.Place","thread":7,"node":5,"locals":[{"name":"order","type":"Shop.Order","kind":"object","summary":"Order #42","children":[{"name":"Sku","type":"System.String","kind":"string","summary":"A-1"},{"name":"Coupon","kind":"null","summary":"null"},{"name":"_lines","type":"System.Int32","kind":"primitive","summary":"3","nonPublic":true},{"name":"Lines[9]","summary":"<index out of range>","status":"indexOutOfRange"}]},{"name":"retries","type":"System.Int32","kind":"primitive","summary":"2"}],"watchExpressions":[{"name":"order.Total","type":"System.Decimal","kind":"primitive","summary":"9.5"}]}
+{"tick":12,"seq":2,"at":"2026-09-28T12:00:01.23+00:00","stmtId":1,"file":"Checkout/Order.cs","line":12,"method":"Order.Place","thread":7,"node":6,"locals":[{"name":"order","type":"Shop.Order","kind":"object","summary":"Order #42","children":[{"name":"Sku","type":"System.String","kind":"string","summary":"A-1"},{"name":"Coupon","kind":"null","summary":"null"},{"name":"_lines","type":"System.Int32","kind":"primitive","summary":"3","nonPublic":true},{"name":"Lines[9]","summary":"<index out of range>","status":"indexOutOfRange"}]},{"name":"retries","type":"System.Int32","kind":"primitive","summary":"2"}],"watchExpressions":[{"name":"order.Total","type":"System.Decimal","kind":"primitive","summary":"9.5"}]}
+{"type":"waitStart","tick":12,"seq":3,"at":"2026-09-28T12:00:01.23+00:00","stmtId":1,"file":"Checkout/Order.cs","line":12,"method":"Order.Place","thread":7,"node":6,"limitMs":250}
+{"type":"waitEnd","tick":12,"seq":4,"at":"2026-09-28T12:00:01.48+00:00","stmtId":1,"file":"Checkout/Order.cs","line":12,"method":"Order.Place","thread":7,"node":6,"reason":"elapsed","waitedMs":250,"limitMs":250}
+{"type":"waitStart","tick":12,"seq":5,"at":"2026-09-28T12:00:01.481+00:00","stmtId":2,"file":"Checkout/Order.cs","line":20,"method":"Order.Cancel","thread":8,"node":7}
+{"type":"held","tick":12,"at":"2026-09-28T12:00:01.2+00:00","threads":[{"stmtId":2,"thread":8,"node":7,"since":"2026-09-28T12:00:01.481+00:00","startSeq":5}]}
+{"type":"lost","origin":"source","reason":"eventBuffer","fromTick":11,"toTick":12,"count":4,"tick":12,"at":"2026-09-28T12:00:01.2+00:00","firstSeq":6}
+{"type":"lost","origin":"source","reason":"internal","fromTick":12,"toTick":12,"count":1,"tick":12,"at":"2026-09-28T12:00:01.2+00:00"}
+=== runs/20260928T115930Z_aaaaaaaa/run-info.json
+{
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "processId": 100,
+  "processName": "Shop.App",
+  "startedAt": "2026-09-28T11:59:30+00:00",
+  "commandLineArgs": "",
+  "machineName": "TestMachine",
+  "projects": [
+    {
+      "name": "TestProject",
+      "project": "src/Shop.Core",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "directory": "projects/src/Shop.Core/b1b1b1b1-0000-4000-8000-00000000000a"
+    }
+  ],
+  "unrecorded": [],
+  "end": {
+    "state": "running"
+  }
+}

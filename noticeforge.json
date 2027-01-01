@@ -1,0 +1,75 @@
+{
+  // License check of RealtimeDebugger's dependencies (NoticeForge). For how to run it, see AGENTS.md「Build and test」
+  // license and file under packages are used only when they could not be obtained by machine (check reports when they are no longer needed). origin is where the text came from, reason is why it was filled in by hand
+  // reviewed is the conclusion of what could not be decided by machine and a person looked at and judged
+  // A trailing * in a name is a group entry ("SkiaSharp*" applies to everything that starts with SkiaSharp; an exact name match comes first)
+  // both = may be distributed (check and notices), repository = may only be used (check only; if it gets into what is distributed, notices stops)
+  "allow": {
+    "MIT": "both", "Apache-2.0": "both", "BSD-2-Clause": "both", "BSD-3-Clause": "both",
+    // Distributable Code of the Windows SDK (bundled in capture/). Something .NET apps for Windows normally distribute
+    "LicenseRef-Microsoft-WindowsSDK": "both",
+    // Below are Microsoft's own license terms, for what is not distributed (reasons in packages below)
+    // Tests (Analyzer). May be used for development and testing
+    "LicenseRef-Microsoft-DotNetLibrary": "repository"
+  },
+  "packages": {
+    // ---- What is distributed (src and the Unity plugin) ----
+    "Microsoft.Windows.SDK.NET.Ref": {
+      "license": "LicenseRef-Microsoft-WindowsSDK",
+      "file": "third-party-licenses/Microsoft.Windows.SDK.NET.Ref.txt",
+      // The text was written by a person (copyright notice, URL of the license terms, full MIT text of C#/WinRT), so origin is not given
+      "reason": "The nuspec has only the URL of the license terms. Bundled in capture/ as Distributable Code of the Windows SDK (Windows only). The license terms are given by URL, and the MIT text is included for WinRT.Runtime (C#/WinRT)"
+    },
+    "Mono.Cecil": {
+      "license": "MIT",
+      "file": "third-party-licenses/Mono.Cecil.txt",
+      "origin": "https://github.com/jbevain/cecil/blob/5de7d8cbc91f6fd98dcc24b26b8c398db497809c/LICENSE.txt",
+      "reason": "The nuspec has no repository (0.11.3 does not declare the license type either). The text is from tag 0.11.6. Confirmed to be the same as the text at the 0.11.3 tag (e9a4815f)"
+    },
+    // Packages written in the style from before about 2018. The nuspec has no license type, only licenseUrl (a link).
+    // LICENSE.TXT in the nupkg (the original) is the MIT text, so only the type is given (the original in the nupkg is used)
+    "System.Buffers": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+    "System.Memory": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+    "System.Numerics.Vectors": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+    "System.Threading.Tasks.Extensions": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+    // Pulled in by the dependencies of the instrumentation (System.Text.Json and others) in .NET Framework apps
+    "System.ValueTuple": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+
+    // ---- Tests (tests/) ----
+    "AngleSharp": {
+      "file": "third-party-licenses/AngleSharp.txt",
+      "origin": "https://github.com/AngleSharp/AngleSharp/blob/868a3d2f10e191c72e7adc32972e185cce652356/LICENSE",
+      "reason": "The nuspec of 1.5.0 has no commit (the text is from tag 1.5.0). 1.7.0 can be obtained by machine"
+    },
+    "NetArchTest.Rules": {
+      "license": "MIT",
+      "file": "third-party-licenses/NetArchTest.Rules.txt",
+      "origin": "https://github.com/BenMorris/NetArchTest/blob/23fd270a24281727438deac84956bbba6873218a/LICENSE",
+      "reason": "The nuspec has neither the license type nor a commit (the text is from tag v1.3.2)"
+    },
+    "NETStandard.Library": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" },
+    // Reference assemblies used only when building the .NET Framework debuggee (tests/Debuggees/NetFrameworkApp) (PrivateAssets; not distributed)
+    "Microsoft.NETFramework.ReferenceAssemblies*": {
+      "license": "MIT",
+      "file": "third-party-licenses/Microsoft.NETFramework.ReferenceAssemblies.txt",
+      "origin": "https://github.com/microsoft/dotnet/blob/7cdf34dec038c4da4d14735a34ab259704ec4a1e/LICENSE",
+      "reason": "The nuspec has only licenseUrl (LICENSE of microsoft/dotnet), and the nupkg has no text of the license terms. The text is the one licenseUrl points to (a commit from 2019-10; before the release of 1.0.3, and unchanged since)"
+    },
+    // There are two sets of license terms at the root of microsoft/testfx (the platform that runs the tests; comes in indirectly)
+    "Microsoft.Testing.*": { "reviewed": "The root has LICENSE (MIT) and LICENSE.PLATFORMTOOLS.txt (MICROSOFT TESTING PLATFORM TOOLS). The latter is for other extensions, listed at aka.ms/testingplatform/extensions. These packages are MIT, as their nuspec declares" },
+    "Microsoft.NETCore.Platforms": {
+      "license": "LicenseRef-Microsoft-DotNetLibrary",
+      "file": "third-party-licenses/Microsoft.NETCore.Platforms.txt",
+      "origin": "nupkg: microsoft.netcore.platforms 1.1.0 / dotnet_library_license.txt",
+      "reason": "The old MICROSOFT .NET LIBRARY license terms, Microsoft's own (may be used for design, development and testing; allow is repository). The file name is not LICENSE*, so it cannot be picked up by machine. The content is only runtime.json, with no code. Comes in indirectly as a build-time reference of the netstandard2.0 projects (tests/Architecture/Analyzers, src/Instrumentation, src/Protocol). Neither the files nor the declared dependencies of the distributed packages contain it"
+    },
+
+    // ---- Development tools (dev/tools/RefactorCli) ----
+    "Microsoft.CodeAnalysis.Elfie": {
+      "file": "third-party-licenses/Microsoft.CodeAnalysis.Elfie.txt",
+      "origin": "https://github.com/microsoft/elfie-arriba/blob/c69a98270a75361ba7552cf812ff81bb7f7a9b42/LICENSE.txt",
+      "reason": "The nuspec has no repository (only projectUrl). There are no tags, so the text is from main at the time it was obtained (2026-11-19)"
+    },
+    "System.Data.DataSetExtensions": { "license": "MIT", "reason": "The nuspec has only licenseUrl. LICENSE.TXT in the nupkg is MIT" }
+  }
+}

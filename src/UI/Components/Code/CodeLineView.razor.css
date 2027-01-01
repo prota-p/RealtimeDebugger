@@ -1,0 +1,196 @@
+/* Appearance of a line. Heat strength is received through --heat / --heat-edge (the caller passes them pointing at tokens), with no class per level.
+   The background is painted by segments (the range of a statement); the line has only the strip at the left edge. */
+
+.code-line {
+    display: flex;
+    height: var(--row-height);
+    align-items: center;
+    box-shadow: inset 3px 0 0 0 var(--heat-edge, transparent);
+    white-space: pre;
+}
+
+.code-line-number {
+    flex: 0 0 44px;
+    padding-right: var(--space-3);
+    color: var(--fg-muted);
+    text-align: right;
+    user-select: none;
+}
+
+/* Gutter: marks of the configuration on statements that start on the line (value recording, wait). The mark part (ObservationMark) owns shape and color. */
+.code-gutter {
+    display: flex;
+    flex: 0 0 calc(var(--mark-size) * 2 + 4px);
+    gap: 2px;
+    color: var(--fg-muted);
+    user-select: none;
+}
+
+/* The code text never shrinks (when width runs short, the values beside it are cut. A line whose code alone exceeds the width is read with the list's horizontal scroll). */
+.code-line-text {
+    display: flex;
+    flex: 0 0 auto;
+}
+
+/* Range of the focused method. The left 3px of the line and the segment background are used by heat, and the segment outline by selection,
+   so a rail is drawn at the boundary between the gutter and the code text (a separate channel). The line height must match
+   the ItemSize of the virtualized list, so it is drawn with an inset shadow, not a border. */
+.code-line[data-method-selected] > .code-line-text {
+    box-shadow: inset 2px 0 0 0 var(--border-strong);
+}
+
+.code-line[data-method-selected="start"] > .code-line-text {
+    box-shadow: inset 2px 0 0 0 var(--accent);
+}
+
+/* The first line is the landing point itself, so its line number is emphasized too (the same "show by line number" way as held). */
+.code-line[data-method-selected="start"] > .code-line-number {
+    color: var(--fg);
+}
+
+/* Inline latest values (the Layer 2 overlay). Laid out faintly to the right of the code; the projection cuts the character count by a budget. */
+.code-inline-values {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: var(--space-2);
+    margin-left: var(--space-3);
+    overflow: hidden;
+    color: var(--fg-muted);
+    font-size: calc(var(--code-font-size) - 1px);
+    user-select: none;
+}
+
+/* `, ` between values, `│` between statements. Name, `=` and value are separated by color, with the value brightest (coding-standards-ui.md「値の色」). */
+.inline-group {
+    display: flex;
+    align-items: center;
+}
+
+/* The mark at the head of an expression group. Leaves space before the name. */
+.inline-group ::deep .obs-mark {
+    margin-right: var(--space-1);
+}
+
+.inline-value[data-origin="watch-expression"] .value-name {
+    color: var(--tracepoint);
+}
+
+/* A hit that passed but has no expressions. Expressed by faintness + italics + text, not by color alone (same as the hit rows of the Trace Log). */
+.inline-no-watch {
+    color: var(--fg-muted);
+    font-style: italic;
+}
+
+/* A click opens the popover for choosing expressions (only when intent can be requested). */
+.inline-no-watch-pickable {
+    cursor: pointer;
+}
+
+.value-text {
+    color: var(--fg);
+}
+
+/* Recorded at the hit, but no longer in the current set. The line has no room for a note, so the reason is in the hover (Values says it in text). */
+.inline-value[data-watch-gap="notWatched"] {
+    opacity: 0.5;
+}
+
+.value-sep {
+    margin-right: var(--space-2);
+}
+
+.inline-more {
+    margin-left: var(--space-1);
+}
+
+.inline-sep,
+.inline-more {
+    color: var(--fg-muted);
+}
+
+.code-segment {
+    background-color: var(--heat, transparent);
+}
+
+.code-segment[data-stmt-id] {
+    cursor: pointer;
+}
+
+/* Shows the span boundary on hover (a hint of how far one statement extends). */
+.code-segment[data-stmt-id]:hover {
+    outline: 1px solid var(--border-strong);
+    outline-offset: -1px;
+}
+
+/* Selection is shown by an outline, without painting the background (only heat uses the background. The heat of the selected statement is not hidden). */
+.code-segment[data-selected="true"],
+.code-segment[data-selected="true"]:hover {
+    outline: 1px solid var(--selection-outline);
+    outline-offset: -1px;
+}
+
+/* Syntax is shown only by text color (background color and lines belong to execution state). */
+.code-token-default {
+    color: var(--syntax-default);
+}
+
+.code-token-keyword {
+    color: var(--syntax-keyword);
+}
+
+.code-token-string {
+    color: var(--syntax-string);
+}
+
+.code-token-comment {
+    color: var(--syntax-comment);
+}
+
+/* held (stopped at a WaitPoint) is a fact independent of Age. The mark on the line where the statement starts (HeldMark) tells the count, the segment underline shows which statement, and the line number color shows the line.
+   Color: infinite = --held, finite = --waitpoint (a line or segment is infinite if even one thread is infinite). */
+.code-line[data-held-kind="infinite"] > .code-line-number {
+    color: var(--held);
+}
+
+.code-line[data-held-kind="finite"] > .code-line-number {
+    color: var(--waitpoint);
+}
+
+/* The mark comes right after the code text (before the values at the right of the line). Never shrinks. */
+.code-line-held {
+    display: inline-flex;
+    flex: 0 0 auto;
+    margin-left: var(--space-2);
+}
+
+/* The underline is painted inside the bottom edge of the segment (text-decoration would be hidden under the selection / hover outline).
+   While there is an outline, it is painted 1px higher so that 2px stay visible inside the outline. The line height does not change. */
+.code-segment[data-held-kind="infinite"] {
+    --held-line: var(--held);
+}
+
+.code-segment[data-held-kind="finite"] {
+    --held-line: var(--waitpoint);
+}
+
+.code-segment[data-held="true"] {
+    box-shadow: inset 0 -2px 0 0 var(--held-line);
+}
+
+.code-segment[data-held="true"][data-selected="true"],
+.code-segment[data-held="true"][data-stmt-id]:hover {
+    box-shadow: inset 0 -3px 0 0 var(--held-line);
+}
+
+/* waited (a wait at a finite WaitPoint) is also a mark of a fact. Dotted to differ in shape from held (solid), with recency within the latest window shown by strength (--waited-strength). */
+.code-segment[data-waited="true"]:not([data-held="true"]) {
+    text-decoration: underline dotted;
+    text-decoration-color: color-mix(in srgb, var(--waitpoint) var(--waited-strength, 100%), transparent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+}
+
+.code-line[data-waited="true"]:not([data-held="true"]) > .code-line-number {
+    color: var(--waitpoint);
+}

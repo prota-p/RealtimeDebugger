@@ -1,0 +1,619 @@
+﻿@* Timeline: lays out the window of the focused run (LIVE = [1, latest] / Recording = recorded range) horizontally at a fixed scale (1 column = ticksPerColumn ticks × 4 px),
+   and draws only the visible range in SVG. From the top: ruler, activity (all projects of the run), hits in the lower track (the place of the Focus), and the marker lane; boundaries and the cursor have full height.
+   One transparent catcher at the front receives clicks, computes column → tick from OffsetX, and pins to that tick (regardless of where to read. Even in LIVE, looks inside the window without Freeze).
+   The node of the Focus shows its span as a strip in the lower track, and the hit of the Focus puts a mark on the cursor. `Latest` at the right end and End return to latest. In LIVE of an ended run the window is unreadable, so it is not clickable (the reason is in the hover). *@
+@using RealtimeDebugger.Observation.Domain.Models.FlightRecorder
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IUiText UiText
+@inject ILogger<TimelinePane> Log
+
+<div class="timeline"
+     data-pane-content="Timeline"
+     data-tick-from="@_view?.From"
+     data-tick-to="@_view?.To"
+     data-cursor-tick="@_view?.CursorTick"
+     data-scale="@_view?.TicksPerColumn"
+     data-hits-unit="@(_view is null ? null : DataValue.Of(_view.HitsUnit))"
+     data-time-position="@(_view is null ? null : IsPinned ? "pinned" : "latest")"
+     data-following="@(IsPinned || _view is null ? null : _follow ? "true" : "false")"
+     data-seekable="@(_view is null ? null : _canSeek ? "true" : "false")"
+     data-focus-node="@(_view is null ? null : _focusNode?.NodeId)"
+     data-focus-node-from="@(_view is null ? null : _focusNode?.Span.FirstTickSeq)"
+     data-focus-node-to="@(_view is null ? null : _focusNode?.Span.LastTickSeq)"
+     data-focus-hit="@(_view is not null && _isFocusHit ? "true" : null)"
+     title="@(_view is not null && !_canSeek ? UiText.TimelineRunEnded : null)">
+    @if (_view is not { } view)
+    {
+        <EmptyState Message="@(_hasRun ? UiText.TimelineNoTicks : UiText.TimelineNoRun)" />
+    }
+    else
+    {
+        <TimelineViewport @ref="_viewport"
+                          TotalColumns="_totalColumns"
+                          ColumnPx="TimelineProjection.ColumnPx"
+                          Overscan="OverscanColumns"
+                          DefaultColumns="InitialColumns"
+                          FollowEnd="IsFollowing"
+                          OnViewportChanged="OnViewportChanged"
+                          OnUserScroll="OnUserScroll">
+            <ChildContent>
+            @* Stacking order: loss strips → bars → ruler → thin markers, boundaries, cursor → click catcher (one, at the front) *@
+            <svg class="timeline-plot" width="@(view.Activity.Samples.Count * TimelineProjection.ColumnPx)" height="@PlotHeight">
+                @foreach (var loss in view.Markers.Where(marker => marker.Kind == TimelineMarkerKind.Loss))
+                {
+                    <rect class="timeline-loss"
+                          data-marker="@DataValue.Of(loss.Kind)"
+                          data-tick="@loss.TickSeq"
+                          data-to-tick="@loss.ToTickSeq"
+                          x="@X(loss.TickSeq, view)"
+                          y="@PlotTop"
+                          width="@WidthOf(loss, view)"
+                          height="@(PlotHeight - PlotTop)"></rect>
+                }
+                @if (_focusNode is { } focusNode && focusNode.Span.LastTickSeq >= view.From && focusNode.Span.FirstTickSeq <= view.To)
+                {
+                    <rect class="timeline-focus-node"
+                          data-focus-node-span
+                          x="@X(Math.Max(focusNode.Span.FirstTickSeq, view.From), view)"
+                          y="@(HitsBaseY - HitsHeight)"
+                          width="@(X(Math.Min(focusNode.Span.LastTickSeq, view.To), view) - X(Math.Max(focusNode.Span.FirstTickSeq, view.From), view) + TimelineProjection.ColumnPx)"
+                          height="@HitsHeight"></rect>
+                }
+                <g class="timeline-bars timeline-activity" data-track="activity" data-max="@view.Activity.Max" data-empty="@(view.Activity.Max == 0 ? "true" : null)">
+                    @foreach (var bar in Bars(view.Activity, ActivityBaseY, ActivityHeight))
+                    {
+                        <rect data-sample="@(_range.FirstColumn + bar.Column)" x="@(bar.Column * TimelineProjection.ColumnPx)" y="@bar.Y" width="@TimelineProjection.ColumnPx" height="@bar.Height"></rect>
+                    }
+                </g>
+                <g class="timeline-bars timeline-hits" data-track="hits" data-max="@view.Hits.Max" data-empty="@(view.Hits.Max == 0 ? "true" : null)">
+                    @foreach (var bar in Bars(view.Hits, HitsBaseY, HitsHeight))
+                    {
+                        <rect data-sample="@(_range.FirstColumn + bar.Column)" x="@(bar.Column * TimelineProjection.ColumnPx)" y="@bar.Y" width="@TimelineProjection.ColumnPx" height="@bar.Height"></rect>
+                    }
+                </g>
+                <g class="timeline-ruler">
+                    @foreach (var tickSeq in view.RulerTicks)
+                    {
+                        @* `<text>` collides with Razor's control syntax, so always write it inside a real element (this `<g>`) *@
+                        <g transform="translate(@X(tickSeq, view), 0)">
+                            <line x1="0" x2="0" y1="@(RulerHeight - 4)" y2="@RulerHeight"></line>
+                            <text data-ruler-tick="@tickSeq" x="2" y="@(RulerHeight - 4)">@UiText.TimelineRulerLabel(tickSeq, TimelineProjection.Elapsed(tickSeq))</text>
+                        </g>
+                    }
+                </g>
+                @foreach (var marker in view.Markers.Where(marker => marker.Kind != TimelineMarkerKind.Loss))
+                {
+                    <line class="timeline-marker"
+                          data-marker="@DataValue.Of(marker.Kind)"
+                          data-tick="@marker.TickSeq"
+                          x1="@Center(marker.TickSeq, view)"
+                          x2="@Center(marker.TickSeq, view)"
+                          y1="@TopOf(marker.Kind)"
+                          y2="@BottomOf(marker.Kind)"></line>
+                }
+                @foreach (var boundary in view.Boundaries)
+                {
+                    <line class="timeline-boundary"
+                          data-boundary="@DataValue.Of(boundary.Kind)"
+                          data-tick="@boundary.TickSeq"
+                          x1="@Center(boundary.TickSeq, view)"
+                          x2="@Center(boundary.TickSeq, view)"
+                          y1="@PlotTop"
+                          y2="@PlotHeight"></line>
+                }
+                @if (!IsCursorAtEnd(view) && view.CursorTick >= view.From && view.CursorTick <= view.To)
+                {
+                    <line class="timeline-cursor"
+                          x1="@Center(view.CursorTick, view)"
+                          x2="@Center(view.CursorTick, view)"
+                          y1="@PlotTop"
+                          y2="@PlotHeight"></line>
+                    @if (_isFocusHit)
+                    {
+                        <circle class="timeline-focus-hit" data-focus-hit-mark cx="@Center(view.CursorTick, view)" cy="@(HitsBaseY - (HitsHeight / 2))" r="3"></circle>
+                    }
+                }
+                @* Takes keyboard focus so that it can be moved by key too (a click also gives it). Does not take it while not clickable (LIVE of an ended run). *@
+                <rect class="timeline-click"
+                      data-timeline-click
+                      tabindex="@(_canSeek ? 0 : -1)"
+                      x="0"
+                      y="0"
+                      width="@(view.Activity.Samples.Count * TimelineProjection.ColumnPx)"
+                      height="@PlotHeight"
+                      @onclick="Click"
+                      @onkeydown="KeyDown"
+                      @onkeydown:preventDefault="true"></rect>
+            </svg>
+            @* One track stacked regardless of where to read and the position in time (ui/overview.md「プラグインの拡張点」). *@
+            @if (_screenshotTrack is { } screenshots)
+            {
+                <ScreenshotTrack View="screenshots" ColumnPx="TimelineProjection.ColumnPx" />
+            }
+            </ChildContent>
+            <EndContent>
+                @* Inside the scrolled content, the cursor would jump one column out of view between the render of a new tick and the write of the scroll position. *@
+                @if (IsCursorAtEnd(view))
+                {
+                    <svg class="timeline-end-plot" data-cursor-end width="@TimelineProjection.ColumnPx" height="@PlotHeight">
+                        <line class="timeline-cursor"
+                              x1="@(TimelineProjection.ColumnPx / 2)"
+                              x2="@(TimelineProjection.ColumnPx / 2)"
+                              y1="@PlotTop"
+                              y2="@PlotHeight"></line>
+                    </svg>
+                }
+            </EndContent>
+        </TimelineViewport>
+        @* ← → for time work anywhere on the screen (when the Timeline surface has keyboard focus, the surface catches them). *@
+        <ShortcutKeys OnTimeStep="StepByKey" />
+        @* The way back to latest (clickable only while pinned). The whole vertical strip at the right end is clickable. Placed outside the scroll container, so it stays at the right end when scrolled horizontally.
+           While viewing latest, it is unclickable dimmed text; while pinned, it is in the way-back form (a fill is the mark of "chosen", so it is not used to show state). *@
+        <div class="timeline-side">
+            <ToolButton data-timeline-action="latest"
+                        WayBack="@(IsPinned ? ToolButtonWayBack.Ordinary : ToolButtonWayBack.None)"
+                        disabled="@(!IsPinned)"
+                        title="@UiText.TimelineLatestTooltip(IsPinned, IsRecording)"
+                        OnClick="ReturnToLatest">@UiText.TimelineLatest(IsRecording)</ToolButton>
+        </div>
+    }
+</div>
+
+@code {
+    // SVG coordinates are px as they are (no scaling). From the top: ruler / activity / hits / marker lane.
+    private const int RulerHeight = 14;
+    private const int ActivityHeight = 40;
+    private const int HitsHeight = 14;
+    private const int MarkerLaneHeight = 20;
+    private const int PlotTop = RulerHeight;
+    private const int ActivityBaseY = RulerHeight + ActivityHeight;
+    private const int HitsBaseY = ActivityBaseY + HitsHeight;
+    private const int MarkerLaneMidY = HitsBaseY + (MarkerLaneHeight / 2);
+    private const int PlotHeight = HitsBaseY + MarkerLaneHeight;
+
+    /// <summary>Number of columns drawn before and after the visible range (prevents blank edges while scrolling. 40 columns = 160 px).</summary>
+    private const int OverscanColumns = 40;
+
+    /// <summary>Number of ticks per column. The projection accepts zoom (1 / 2 / 5 / 10 / 20 / 50) from the start, but there is no operation for it yet.</summary>
+    private const int TicksPerColumn = 1;
+
+    /// <summary>Provisional number of visible columns until the container notifies the actual width (equivalent to 1,600 px).</summary>
+    private const int InitialColumns = 400;
+
+    private RenderScheduler _render = default!;
+    private TimelineViewport? _viewport;
+
+    // While there is no window to draw (no run / range), null = empty state.
+    private TimelineView? _view;
+
+    // The "range to draw" decided by the container, and the shape of the whole window (total columns and first tick).
+    private TimelineViewportRange _range = new(0, InitialColumns);
+    private int _totalColumns;
+    private ulong _windowFrom = 1;
+
+    // Following the right end while viewing latest (stops on a manual scroll to the left, resumes on returning to the right end. Local to the pane, and does not change the tick of the Focus).
+    private bool _follow = true;
+
+    // Whether it is clickable (Recording, or LIVE of a running run), and the lower end keys can go back to (LIVE = start of the window, Recording = start of the recording).
+    private bool _canSeek;
+    private ulong _readableFrom = 1;
+
+    // The Focus at the last scroll to the cursor while pinned (a re-render at the same T never takes away the scroll position).
+    private (Guid? RunId, ulong TickSeq)? _scrolledCursor;
+
+    // The node of the Focus and its span, and whether a hit of the Focus is selected (both are projections from the Focus and the window. Used to judge re-rendering).
+    private (long NodeId, ExecutionNodeSpan Span)? _focusNode;
+    // Holder of the node span (a cache. Removing it does not change behavior).
+    private readonly ExecutionNodeSpanCache _focusNodeSpan = new();
+    private bool _isFocusHit;
+
+    // The `Plugin Track` is rebuilt only when the visible range changes (not when the cursor moves).
+    // Turning the thumbnails for a visible range of 240 columns into data URIs makes a string of hundreds of KB, so it is not rebuilt on every seek.
+    private ScreenshotTrackView? _screenshotTrack;
+    private (string? RecordingId, Guid RunId, ulong From, ulong To)? _screenshotTrackKey;
+
+    // The unit of the lower track is rebuilt only when the Focus changes (per file, there can be thousands of statements).
+    private TimelineHitsUnit _hitsUnit = TimelineHitsUnit.None;
+    private (Guid? RunId, Guid? BuildId, int? FileIndex, int? MethodIndex, int? StatementId)? _hitsUnitKey;
+
+    // Holders of the histories of all projects of the run (refilled on every re-render. Adds no allocations).
+    private readonly List<ActivityTickHistory> _activities = [];
+    private readonly List<TraceTickHistory> _traces = [];
+
+    // Chooses the text when there is no window to draw (no run / no ticks yet).
+    private bool _hasRun;
+
+    private bool IsRecording => Focus.Mode == FocusMode.Recording;
+
+    // The position in time (regardless of where to read). Scrolls to the right end if latest, or to the cursor if pinned.
+    private bool IsPinned => Focus.IsPinned;
+
+    private bool IsFollowing => !IsPinned && _follow;
+
+    private bool IsCursorAtEnd(TimelineView view) =>
+        IsFollowing && view.CursorTick >= _windowFrom && AbsoluteColumnOf(view.CursorTick) == _totalColumns - 1;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        _lastPinned = Focus.IsPinned;
+        _lastWorld = (Focus.RecordingId, Focus.RunId);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Rebuild();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // After rendering the empty state, @ref still points to the previous container, so the presence of displayed content is also checked.
+        if (_viewport is null || _view is not { } view)
+        {
+            return;
+        }
+
+        if (!IsPinned)
+        {
+            _scrolledCursor = null;
+            return;
+        }
+
+        // While pinned, scrolls only when the cursor goes out of the visible range (the container does not move if it is visible).
+        if (_scrolledCursor == (Focus.RunId, view.CursorTick))
+        {
+            return;
+        }
+
+        _scrolledCursor = (Focus.RunId, view.CursorTick);
+        await _viewport.ScrollToColumnAsync(AbsoluteColumnOf(view.CursorTick));
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    /// <summary>Borrows the window and rebuilds the displayed content. Does not re-render if it is equal by value.</summary>
+    /// <returns>Whether the displayed content changed.</returns>
+    private bool Rebuild()
+    {
+        var previousTrack = _screenshotTrack;
+        var previousNode = _focusNode;
+        var previousIsHit = _isFocusHit;
+        var previousHasRun = _hasRun;
+        var next = Project();
+        _hasRun = Focus.RunId is not null;
+        if ((next is null ? _view is null : next.Equals(_view)) && ReferenceEquals(previousTrack, _screenshotTrack)
+            && previousNode == _focusNode && previousIsHit == _isFocusHit && previousHasRun == _hasRun)
+        {
+            return false;
+        }
+
+        _view = next;
+        return true;
+    }
+
+    private TimelineView? Project()
+    {
+        // The mode of the Focus chooses where to read (the live window, or the opened Recording). The window is borrowed through the same port in both cases.
+        var runs = FocusRuns.Of(Store, Focus);
+        var run = Focus.RunId is { } runId ? runs.FindRun(runId) : null;
+        if (run is null || runs.TickRangeOf(run.RunId) is not { } range || range.To < range.From)
+        {
+            _totalColumns = 0;
+            _screenshotTrack = null;
+            _screenshotTrackKey = null;
+            _canSeek = false;
+            _focusNode = null;
+            _isFocusHit = false;
+            return null;
+        }
+
+        // The span of the node of the Focus is looked up from the windows of all projects of the run (the tree crosses projects). The tick of the hit of the Focus is the tick of the Focus, so only a mark is put on the cursor.
+        _focusNodeSpan.Forget();
+        _focusNode = Focus.ExecutionNodeId is { } nodeId && FocusNodePolicy.SpanOf(runs, run, nodeId, _focusNodeSpan) is { } span ? (nodeId, span) : null;
+        _isFocusHit = Focus.HitSeq is not null;
+
+        // Tick numbers are values carried by the debuggee and Recordings. For a width that does not fit the horizontal axis, only the newer side becomes the axis.
+        var window = TimelineProjection.ClampWindow(range.From, range.To, TicksPerColumn);
+
+        // The total of the horizontal axis is the whole window (= total columns), and only the range given by the container is folded and drawn. The boundary mark tells that nothing remains before the start of the window.
+        _windowFrom = window.From;
+        _totalColumns = TimelineProjection.ColumnCount(window.From, window.To, TicksPerColumn);
+
+        var firstColumn = Math.Clamp(_range.FirstColumn, 0, _totalColumns - 1);
+        var columnCount = Math.Clamp(_range.ColumnCount, 1, _totalColumns - firstColumn);
+        var from = TimelineProjection.TickOfColumn(firstColumn, window.From, TicksPerColumn);
+        // The end is compared by the distance from the start of the window (addition would wrap around if the window end is near the ulong maximum).
+        var lastOffset = ((ulong)(firstColumn + columnCount) * TicksPerColumn) - 1;
+        var to = lastOffset >= window.To - window.From ? window.To : window.From + lastOffset;
+
+        UpdateScreenshotTrack(runs, run.RunId, from, to);
+
+        // The upper track and markers are from all projects of the run, and the lower track is from the focused project.
+        _activities.Clear();
+        _traces.Clear();
+        ActivityTickHistory? focusedActivity = null;
+        foreach (var project in run.Projects)
+        {
+            if (runs.CaptureActivityTickHistory(run.RunId, project.BuildId, from, to) is { } activity)
+            {
+                _activities.Add(activity);
+                if (project.BuildId == Focus.BuildId)
+                {
+                    focusedActivity = activity;
+                }
+            }
+
+            if (runs.CaptureTraceTickHistory(run.RunId, project.BuildId, from, to) is { } trace)
+            {
+                _traces.Add(trace);
+            }
+        }
+
+        // The end of a run is marked as a fact. A run in a Recording is "treated as ended", not in fact ended, so no mark is shown.
+        var isRunEnded = !IsRecording && !run.IsRunning;
+
+        // In LIVE of an ended run, the window is unreadable (cannot be pinned). The lower end in LIVE is the start of the window (a pin before it is released at once).
+        _canSeek = !isRunEnded;
+        _readableFrom = IsRecording ? range.From : Math.Max(TimelineProjection.RetainedFrom(_activities) ?? range.From, range.From);
+
+        return TimelineProjection.Build(_activities, focusedActivity, _traces, run, HitsUnit(run, Focus.BuildId), Store.Recordings, isRunEnded, from, to, TicksPerColumn);
+    }
+
+    /// <summary>
+    /// Rebuilds the `Plugin Track`. The Read Port is asked only when the visible range (and the run / Recording to read) changes,
+    /// and it is not rebuilt when the cursor moves — the content of the track depends only on the visible range, and the cursor overlaps as a separate element.
+    /// </summary>
+    /// <remarks>
+    /// If the visible range only shifted forward or extended (every tick while viewing latest in LIVE), only the added part is asked for, and the thumbnails already shown are reused.
+    /// The last tick of the previous range is asked for again (if captured again, it has been replaced by the last image). Not asked if the end is the same.
+    /// </remarks>
+    private void UpdateScreenshotTrack(IObservationRuns runs, Guid runId, ulong from, ulong to)
+    {
+        (string? RecordingId, Guid RunId, ulong From, ulong To) key = (Focus.RecordingId, runId, from, to);
+        if (_screenshotTrackKey == key)
+        {
+            return;
+        }
+
+        var previous = _screenshotTrackKey;
+        var shown = _screenshotTrack;
+        var columnCount = TimelineProjection.ColumnCount(from, to, TicksPerColumn);
+        _screenshotTrackKey = key;
+
+        if (shown is not null && previous is { } before && before.RecordingId == key.RecordingId && before.RunId == runId
+            && from >= before.From && from <= before.To && to >= before.To)
+        {
+            _screenshotTrack = to > before.To
+                ? ScreenshotProjection.Track(runs.GetScreenshotHistory(runId, before.To, to), from, to, TicksPerColumn, columnCount, shown, carriedBefore: before.To)
+                : ScreenshotProjection.Track(history: null, from, to, TicksPerColumn, columnCount, shown, carriedBefore: ulong.MaxValue);
+            return;
+        }
+
+        _screenshotTrack = ScreenshotProjection.Track(runs.GetScreenshotHistory(runId, from, to), from, to, TicksPerColumn, columnCount);
+    }
+
+    /// <summary>Unit of the lower track = the finest one of the Focus (statement → method → file → project → none).</summary>
+    private TimelineHitsUnit HitsUnit(RunState run, Guid? buildId)
+    {
+        var key = (run.RunId, buildId, Focus.FileIndex, Focus.MethodIndex, Focus.StatementId);
+        if (_hitsUnitKey == key)
+        {
+            return _hitsUnit;
+        }
+
+        _hitsUnitKey = key;
+        _hitsUnit = BuildHitsUnit(run, buildId);
+        return _hitsUnit;
+    }
+
+    private TimelineHitsUnit BuildHitsUnit(RunState run, Guid? focusedBuildId)
+    {
+        if (focusedBuildId is not { } buildId)
+        {
+            return TimelineHitsUnit.None;
+        }
+
+        if (Focus.StatementId is { } statementId)
+        {
+            return new TimelineHitsUnit(TimelineHitsUnitKind.Statement, [statementId]);
+        }
+
+        if (run.FindProject(buildId) is not { } project)
+        {
+            return TimelineHitsUnit.None;
+        }
+
+        if (Focus.FileIndex is not { } fileIndex)
+        {
+            return TimelineHitsUnit.Project;
+        }
+
+        return Focus.MethodIndex is { } methodIndex
+            ? new TimelineHitsUnit(TimelineHitsUnitKind.Method, project.Index.StatementsOfMethod(fileIndex, methodIndex))
+            : new TimelineHitsUnit(TimelineHitsUnitKind.File, project.Index.StatementsOfFile(fileIndex));
+    }
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    // Focus changes come from the renderer. On returning from pinned to latest, go to the right end (ui/overview.md「関心（FocusState）と連動規約」).
+    // Even if following had stopped by scrolling left before pinning, the return is to latest. Also when where to read or the run changes,
+    // following is turned on again, since stopping it was about the axis of the previous world (returning to LIVE after scrolling left in a Recording would look frozen on the past).
+    private void OnFocusChanged()
+    {
+        var pinned = Focus.IsPinned;
+        (string? RecordingId, Guid? RunId) world = (Focus.RecordingId, Focus.RunId);
+        if ((_lastPinned && !pinned) || world != _lastWorld)
+        {
+            _follow = true;
+            _returnedToFollow = true;
+        }
+
+        _lastWorld = world;
+
+        // A switch between pinned and latest is drawn even if the displayed content is the same (the button and marks change).
+        _positionChanged |= _lastPinned != pinned;
+        _lastPinned = pinned;
+        _render.Request();
+    }
+
+    private bool _lastPinned;
+    private (string? RecordingId, Guid? RunId) _lastWorld;
+    private bool _positionChanged;
+
+    // Right after returning to latest, renders once even if the displayed content is the same, to scroll to the end.
+    private bool _returnedToFollow;
+
+    private void Render()
+    {
+        if (Rebuild() || _returnedToFollow || _positionChanged)
+        {
+            _returnedToFollow = false;
+            _positionChanged = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>When the container decides a new range to draw (scroll, width change), rebuilds with that range.</summary>
+    private void OnViewportChanged(TimelineViewportRange range)
+    {
+        _range = range;
+        Rebuild();
+    }
+
+    /// <summary>On a manual scroll, switches following the right end by whether it is at the right end (the convention of log viewers). While pinned, scrolling changes nothing.</summary>
+    private void OnUserScroll(bool isAtEnd)
+    {
+        if (!IsPinned)
+        {
+            _follow = isAtEnd;
+        }
+    }
+
+    /// <summary>A click on the catcher = pin to the first tick of the clicked column (regardless of where to read). The Seek Policy fits it to the readable range.</summary>
+    private void Click(MouseEventArgs args)
+    {
+        if (_view is not { } view || !_canSeek)
+        {
+            return;
+        }
+
+        var column = (int)Math.Floor(args.OffsetX / TimelineProjection.ColumnPx);
+        Focus.SeekTo(Math.Min(TimelineProjection.TickOfColumn(column, view.From, view.TicksPerColumn), view.To));
+    }
+
+    /// <summary>`Latest` at the right end = returns the position in time to latest (the side that receives the Focus change scrolls back to the right end).</summary>
+    private void ReturnToLatest() => Focus.ReturnToLatest();
+
+    /// <summary>Number of ticks to move with Shift (one second's worth).</summary>
+    private const int CoarseStepTicks = 10;
+
+    /// <summary>
+    /// Seek by key (regardless of where to read). The key decides the amount, and the Seek Policy fits it to the upper end (same as a click). While viewing latest, the newest tick is the starting point.
+    /// </summary>
+    /// <remarks>
+    /// The main operation for covering, on the time axis, the weakness of Layer 1 that "it lights up only for a moment": going back and forth around a transition shows which files and methods light up.
+    /// Going back stops at the start of the readable range (in LIVE, going before the start of the window releases the pin, and a person holding the key would be thrown to latest).
+    /// </remarks>
+    private void KeyDown(KeyboardEventArgs args)
+    {
+        if (_view is not { } view || !_canSeek)
+        {
+            return;
+        }
+
+        if (args.Key == "End")
+        {
+            Focus.ReturnToLatest();
+            return;
+        }
+
+        // One page = the visible range. `_range` is the "range to draw" including the overscan before and after,
+        // so using it as is would jump wider than the width actually visible.
+        var visibleColumns = Math.Max(1, _range.ColumnCount - (OverscanColumns * 2));
+        var page = (ulong)(visibleColumns * view.TicksPerColumn);
+
+        ulong? wanted = args.Key switch
+        {
+            "ArrowLeft" => Back(view.CursorTick, args.ShiftKey ? CoarseStepTicks : 1UL),
+            "ArrowRight" => Forward(view.CursorTick, args.ShiftKey ? CoarseStepTicks : 1UL),
+            "PageUp" => Back(view.CursorTick, page),
+            "PageDown" => Forward(view.CursorTick, page),
+            "Home" => _readableFrom,
+            _ => null,
+        };
+
+        if (wanted is { } tick)
+        {
+            Focus.SeekTo(tick);
+        }
+    }
+
+    /// <summary>← → that work anywhere on the screen (the same movement as the keys on the Timeline surface).</summary>
+    private void StepByKey(TimeStepKey key)
+        => KeyDown(new KeyboardEventArgs { Key = key.Forward ? "ArrowRight" : "ArrowLeft", ShiftKey = key.Coarse });
+
+    /// <summary>Going back stops at the start of the readable range (ulong subtraction never underflows).</summary>
+    private ulong Back(ulong tick, ulong step) => tick > step && tick - step > _readableFrom ? tick - step : _readableFrom;
+
+    /// <summary>Going forward only adds (the Seek Policy fits anything beyond latest to latest).</summary>
+    private static ulong Forward(ulong tick, ulong step) => tick > ulong.MaxValue - step ? ulong.MaxValue : tick + step;
+
+    private sealed record Bar(int Column, int Y, int Height);
+
+    /// <summary>Makes bars only for columns with a value (no element for columns of 0). Heights are normalized by the maximum of the track.</summary>
+    private static IEnumerable<Bar> Bars(TimelineTrack track, int baseY, int maxHeight)
+    {
+        if (track.Max <= 0)
+        {
+            yield break;
+        }
+
+        for (var column = 0; column < track.Samples.Count; column++)
+        {
+            var sample = track.Samples[column];
+            if (sample <= 0)
+            {
+                continue;
+            }
+
+            // Values under 1 px are also made visible (if a column with activity disappeared, it would read as "there was none").
+            var height = Math.Max(1, sample * maxHeight / track.Max);
+            yield return new Bar(column, baseY - height, height);
+        }
+    }
+
+    // Markers have separate lanes by kind (never distinguishable by color alone). The start / end of a run is a structural line, so it has full height.
+    private static int TopOf(TimelineMarkerKind kind) => kind switch
+    {
+        TimelineMarkerKind.RunStart or TimelineMarkerKind.RunEnd => PlotTop,
+        TimelineMarkerKind.WaitEnd => MarkerLaneMidY,
+        _ => HitsBaseY,
+    };
+
+    private static int BottomOf(TimelineMarkerKind kind) => kind switch
+    {
+        TimelineMarkerKind.WaitStart => MarkerLaneMidY,
+        _ => PlotHeight,
+    };
+
+    /// <summary>Column number counted from the start of the window (a coordinate passed to the container. Not a coordinate inside the SVG).</summary>
+    private int AbsoluteColumnOf(ulong tickSeq) =>
+        tickSeq <= _windowFrom ? 0 : (int)Math.Min((tickSeq - _windowFrom) / TicksPerColumn, (ulong)Math.Max(_totalColumns - 1, 0));
+
+    private static int X(ulong tickSeq, TimelineView view) =>
+        TimelineProjection.ColumnOf(tickSeq, view.From, view.To, view.TicksPerColumn) * TimelineProjection.ColumnPx;
+
+    private static int Center(ulong tickSeq, TimelineView view) => X(tickSeq, view) + (TimelineProjection.ColumnPx / 2);
+
+    private static int WidthOf(TimelineMarker marker, TimelineView view)
+    {
+        var first = TimelineProjection.ColumnOf(marker.TickSeq, view.From, view.To, view.TicksPerColumn);
+        var last = TimelineProjection.ColumnOf(marker.ToTickSeq ?? marker.TickSeq, view.From, view.To, view.TicksPerColumn);
+        return (Math.Max(last, first) - first + 1) * TimelineProjection.ColumnPx;
+    }
+}

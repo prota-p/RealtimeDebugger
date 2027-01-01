@@ -1,0 +1,43 @@
+/* One-tier column layout of the heading (current set): mark, name and ▾; note (remaining width); number of rows and number of rows not in effect; `⋯`. Like the body of rows, the content width has a limit, and `⋯` comes right after the content even in a wide frame. */
+
+.set-heading {
+    --text-input-flex: 0 0 auto;
+
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto 24px;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding: 0 max(var(--space-2), calc(100cqi - 1100px)) 0 var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    background-color: var(--bg-group);
+    white-space: nowrap;
+}
+
+.set-heading-main {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.set-heading-note {
+    display: flex;
+    min-width: 0;
+}
+
+.set-heading-contents {
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.set-heading-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.set-heading[data-pending="true"] {
+    opacity: 0.5;
+}

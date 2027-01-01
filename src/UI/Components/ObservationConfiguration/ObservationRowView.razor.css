@@ -1,0 +1,157 @@
+/* Column layout of a row (2 tiers): heat bar, slots for value recording and wait, body, held count, `⋯`.
+   Only the body uses 2 tiers; the rest align to tier 1. The content width has a limit, and `⋯` comes right after the content even in a wide frame (the rest on the right is only background). */
+
+.observation-row {
+    display: grid;
+    grid-template-columns: 40px 96px minmax(0, 1fr) auto 24px;
+    grid-template-rows: var(--row-height) var(--row-height);
+    align-items: center;
+    gap: 0 var(--space-2);
+    height: calc(var(--row-height) * 2);
+    padding: 0 max(var(--space-2), calc(100cqi - 1100px)) 0 var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    white-space: nowrap;
+}
+
+.observation-row > :not(.observation-main) {
+    grid-row: 1;
+}
+
+.observation-main {
+    grid-row: 1 / span 2;
+}
+
+.observation-row:hover {
+    background-color: var(--bg-hover);
+}
+
+.observation-row[data-jumpable="true"] {
+    cursor: pointer;
+}
+
+/* Selected row = the row of the focused statement. The same background as the selected row of the Trace Log (heat is the bar, selection is the background. coding-standards-ui.md「ヒートと選択のチャンネル」). */
+.observation-row[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+.observation-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.observation-heat,
+.observation-frames {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* The wait length is added after the wait slot as text in the wait color (not clickable). */
+.observation-wait-length {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--waitpoint);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    text-overflow: ellipsis;
+}
+
+/* The body has 2 tiers, each always with the same role: tier 1 = statement and note (mark and file name:line are faint, the note is in the UI font, the statement text in the code font), tier 2 = expressions (empty if there are none). */
+.observation-main {
+    --text-input-flex: 1 1 auto;
+
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    color: var(--fg-muted);
+}
+
+.observation-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    height: var(--row-height);
+    overflow: hidden;
+}
+
+/* Tier 2: expressions (mark + sequence). What does not fit is cut with an ellipsis (`…`). */
+.observation-expressions {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.observation-expression-list {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-muted);
+    text-overflow: ellipsis;
+}
+
+.observation-note {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* An expression rejected at compile (the reason is in the hover of the value recording slot. `!` is overlaid on the slot). */
+.observation-expression[data-rejected="true"] {
+    color: var(--warning);
+}
+
+/* The edit input uses the same font as the text being edited (the text does not change before and after editing). */
+.observation-detail-line ::deep [data-expression-input] {
+    min-width: 0;
+    color: var(--fg);
+}
+
+.observation-note-text,
+.observation-statement-line ::deep [data-note-input] {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    text-overflow: ellipsis;
+}
+
+/* The file name and line of the place never shrink; the statement text goes in the width left by the note and is cut with an ellipsis (the head of the statement text stays even if the note is long). */
+.observation-file {
+    flex: 0 0 auto;
+}
+
+.observation-statement-text {
+    flex: 1 1 0;
+    min-width: 5em;
+    overflow: hidden;
+    color: var(--fg);
+    text-overflow: ellipsis;
+}
+
+/* A row that is not sent (value recording off, and no wait) is dimmed. The slots and `⋯` are clickable, so they are not dimmed. */
+.observation-row[data-binding="notSent"] > .observation-main {
+    opacity: 0.5;
+}
+
+/* `⋯` is aligned to the right end. Normally hidden, and shown on hover, on the selected row and on keyboard focus (its space stays reserved, so the row width does not move). */
+.observation-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.observation-row:not(:hover):not([data-selected]):not(:focus-within) .observation-actions ::deep [data-config-action="more"] {
+    visibility: hidden;
+}
+
+/* A request is in progress. Not a fact, so the color does not change; it is only dimmed. */
+.observation-row[data-pending="true"] {
+    opacity: 0.5;
+}

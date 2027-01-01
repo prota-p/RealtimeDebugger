@@ -1,0 +1,6 @@
+/* Lines up the segments without gaps (Segment of ToolButton owns the overlap of borders and the corners). */
+.segmented-choice {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+}

@@ -1,0 +1,85 @@
+@* Small bordered button. Square is a tool operation in a pane (send, delete, etc.) whose content is one label,
+   and pill is a current value (clearing a filter) whose content is a label and a small mark. Bare shows the current state in text and lets it be chosen again, and joined segments are a switch for choosing one
+   (SegmentedChoice lines up the segments). On / off is ToggleButton. This is the one part for every small clickable thing, so that they react alike.
+   Semantic data-* (data-selected etc.), title and disabled pass through, and the surface for tests and CSS stays in the caller's vocabulary. *@
+
+<button type="@(Type == ToolButtonType.Submit ? "submit" : "button")"
+        class="@CssClass"
+        @attributes="AdditionalAttributes"
+        data-pending="@(Pending ? "true" : null)"
+        data-danger="@(Danger ? "true" : null)"
+        data-way-back="@WayBackValue"
+        @onclick="OnClick"
+        @onclick:stopPropagation="StopPropagation">@if (Pending)
+    {
+        <PendingMark />
+    }
+    @if (Shrinks)
+    {
+        <span class="tool-button-text">@ChildContent</span>
+    }
+    else
+    {
+        @ChildContent
+    }</button>
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    [Parameter]
+    public ToolButtonType Type { get; set; }
+
+    [Parameter]
+    public ToolButtonShape Shape { get; set; }
+
+    /// <summary>When chosen, filled in a color different from the ordinary chosen mark (when the current state must not be overlooked).</summary>
+    [Parameter]
+    public bool Emphasized { get; set; }
+
+    /// <summary>An operation that deletes written content with it once clicked (`Remove` in a confirmation dialog). In the danger color, strong enough to be seen as a button to click (the same meaning as <c>MenuItem.Danger</c> of menu items).</summary>
+    [Parameter]
+    public bool Danger { get; set; }
+
+    /// <summary>The way back from an unusual state: not filled (a fill is a state), with a border in the color of the state it leaves, pulsing slowly. Every place of that operation takes this form while in the state.</summary>
+    [Parameter]
+    public ToolButtonWayBack WayBack { get; set; }
+
+    /// <summary>Shrinks when the row is narrow, cutting the text with an ellipsis (…) (the caller writes the full text in title). The content must be text only.</summary>
+    [Parameter]
+    public bool Shrinks { get; set; }
+
+    /// <summary>A request is waiting for its reply (dimmed, and shows the spinning mark if it continues after a short wait. The caller's disabled makes it unclickable).</summary>
+    [Parameter]
+    public bool Pending { get; set; }
+
+    /// <summary>Does not propagate the click to the row, for use in a list where a row click has another meaning.</summary>
+    [Parameter]
+    public bool StopPropagation { get; set; }
+
+    /// <summary>Pass-through for semantic and state attributes (`data-*` / `title` / `disabled`). `data-selected="true"` while chosen.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? WayBackValue => WayBack switch
+    {
+        ToolButtonWayBack.Ordinary => "ordinary",
+        ToolButtonWayBack.Emphasized => "emphasized",
+        _ => null,
+    };
+
+    private string CssClass =>
+        "tool-button"
+        + Shape switch
+        {
+            ToolButtonShape.Pill => " tool-button-pill",
+            ToolButtonShape.Bare => " tool-button-bare",
+            ToolButtonShape.Segment => " tool-button-segment",
+            _ => "",
+        }
+        + (Emphasized ? " tool-button-emphasized" : "")
+        + (Shrinks ? " tool-button-shrinks" : "");
+}

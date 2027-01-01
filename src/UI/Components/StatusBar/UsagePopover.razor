@@ -1,0 +1,190 @@
+@* Usage breakdown popover (no backdrop. Near where usage in the status bar was clicked). One block per run, with groups divided by the questions of the viewer
+   (is it captured without loss / how much does it slow the app down / how far back can we go / which are heavy). Bars and colors are only in the group about loss. Numbers and names are always told in text.
+   A heavy Tracepoint row is the Tracepoint itself: click and right-click are returned to the parent (the parent moves the Focus / opens the operation menu). Only opening / closing `▸` is owned here. *@
+
+<Popover Label="@Text.UsageLabel" X="X" Y="Y" data-usage-popover OnDismiss="OnDismiss">
+    <div class="usage">
+        @if (View.Runs.Count == 0)
+        {
+            <div class="usage-muted" data-usage-empty>@Text.UsageEmpty</div>
+        }
+        @foreach (var block in View.Runs)
+        {
+            <section class="usage-run" data-usage-run="@block.RunId">
+                <div class="usage-title">
+                    <span class="usage-title-name">@Text.UsageTitle(block.RunLabel)</span>
+                    <span class="usage-muted">@Text.UsageWindow(block.WindowSeconds)</span>
+                </div>
+                <div class="usage-muted">@Text.UsageSubtitle</div>
+
+                @GroupHead(UsageGroup.Room)
+                @Meter(UsageKind.Hits, block.Hits)
+                @Meter(UsageKind.Data, block.Data)
+
+                @GroupHead(UsageGroup.Slowdown)
+                <div class="usage-row" data-usage-thread="@block.BusiestThread?.ThreadId" data-usage-percent="@block.BusiestThread?.Percent">
+                    <span class="usage-name" title="@Text.UsageBusiestThreadTooltip">@Text.UsageBusiestThread</span>
+                    <span class="usage-text">@(block.BusiestThread is { } thread ? Text.UsageBusiestThreadValue(thread) : Text.UsageNone)</span>
+                </div>
+                <div class="usage-row" data-usage-cycle data-usage-percent="@block.Cycle.Percent" data-usage-level="@(block.Cycle.IsOver ? "warning" : "normal")">
+                    <span class="usage-name" title="@Text.UsageSendCycleTooltip">@Text.UsageSendCycle</span>
+                    <span class="usage-text usage-cycle">@Text.UsageSendCycleValue(block.Cycle)</span>
+                </div>
+
+                @GroupHead(UsageGroup.SeekBack)
+                @foreach (var line in block.SeekBack)
+                {
+                    @if (line.ProjectLabel is { } project)
+                    {
+                        <div class="usage-project">@project</div>
+                    }
+                    <div class="usage-row"
+                         data-usage-seek-back="screen"
+                         data-build-id="@line.BuildId"
+                         data-seek-back-state="@DataValue.Of(line.State)"
+                         data-seek-back-seconds="@((long)line.Seconds)"
+                         data-seek-back-at-most="@(line.AtMostSeconds is { } atMost ? (long)atMost : null)">
+                        <span class="usage-name" title="@Text.UsageScreenTooltip">@Text.UsageScreen</span>
+                        <span class="usage-text">@Text.UsageScreenSpan(line)</span>
+                        <span class="usage-aside">@Text.UsageMemory(line.MemoryUsed, line.MemoryLimit)</span>
+                    </div>
+                    @if (line.Files is { } files)
+                    {
+                        <div class="usage-row"
+                             data-usage-seek-back="files"
+                             data-build-id="@line.BuildId"
+                             data-files-seconds="@((long)files.Seconds)"
+                             data-files-shortened="@(files.ShortenedBySize ? "fileSize" : null)">
+                            <span class="usage-name" title="@Text.UsageFilesTooltip">@Text.UsageFiles</span>
+                            <span class="usage-text">@Text.UsageFilesSpan(files)</span>
+                            @if (files.ShortenedBySize)
+                            {
+                                <span class="usage-aside">@Text.UsageFilesShortenedBySize</span>
+                            }
+                        </div>
+                    }
+                }
+
+                <div class="usage-group-head usage-statement-head">
+                    <span class="usage-group-name">@Text.UsageGroupName(UsageGroup.Statements)</span>
+                    <span class="usage-num">@Text.UsageHitsColumn</span>
+                    <span class="usage-num">@Text.UsageDataColumn</span>
+                    <span class="usage-num">@Text.UsageTimeColumn</span>
+                </div>
+                @foreach (var row in block.Statements)
+                {
+                    var expanded = _expanded.Contains(KeyOf(row));
+                    <div class="usage-statement"
+                         data-usage-statement
+                         data-op-target="statement"
+                         data-stmt-id="@row.StatementId"
+                         data-build-id="@row.BuildId"
+                         data-jumpable="@(row.Place is not null ? "true" : "false")"
+                         data-hits="@row.Hits"
+                         data-data-percent="@row.DataPercent"
+                         data-expanded="@(expanded ? "true" : "false")"
+                         title="@Text.UsageStatementTooltip(row)"
+                         @onclick="() => OnJump.InvokeAsync(row)"
+                         @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(row, args.ClientX, args.ClientY))">
+                        <IconButton Size="IconButtonSize.Row"
+                                    data-row-action="expand"
+                                    title="@Text.UsageDetailToggle"
+                                    StopPropagation="true"
+                                    OnClick="() => Toggle(row)">
+                            <Icon Name="@(expanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+                        </IconButton>
+                        <Icon Name="IconName.Statement" />
+                        <span class="usage-place">@(row.Place is { } place ? $"{place.FileName}:{place.Line}" : Text.UsageUnknownPlace)</span>
+                        <span class="usage-method usage-shrink">@row.Place?.MethodName</span>
+                        <span class="usage-num">@row.Hits</span>
+                        <span class="usage-num">@Text.UsagePercent(row.DataPercent)</span>
+                        <span class="usage-num" title="@Text.UsageTimeTooltip(row)">@Text.UsageDuration(row.CaptureMicros)</span>
+                    </div>
+                    @if (expanded)
+                    {
+                        @foreach (var share in row.Detail)
+                        {
+                            <div class="usage-share" data-usage-share="@(share.Expression ?? "locals")" data-usage-percent="@share.Percent">
+                                @if (share.Expression is { } expression)
+                                {
+                                    <ObservationMark Kind="ObservationMarkKind.Expression" />
+                                    <span class="usage-shrink" title="@expression">@ExpressionShortName.Of(expression)</span>
+                                }
+                                else
+                                {
+                                    <span class="usage-shrink">@Text.UsageLocals</span>
+                                }
+                                <span class="usage-num">@Text.UsagePercent(share.Percent)</span>
+                            </div>
+                        }
+                    }
+                }
+            </section>
+        }
+    </div>
+</Popover>
+
+@code {
+    [Parameter, EditorRequired]
+    public UsageView View { get; set; } = UsageView.Empty;
+
+    [Parameter, EditorRequired]
+    public UsagePopoverTexts Text { get; set; } = default!;
+
+    [Parameter]
+    public double X { get; set; }
+
+    [Parameter]
+    public double Y { get; set; }
+
+    /// <summary>A click outside, or Esc.</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    /// <summary>A heavy Tracepoint row was clicked (moves the Focus to that statement. The popover stays open).</summary>
+    [Parameter]
+    public EventCallback<UsageStatementRow> OnJump { get; set; }
+
+    /// <summary>Right-click on a heavy Tracepoint row (closes the popover; the operation menu of that statement, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<RowMenu> OnMenu { get; set; }
+
+    public readonly record struct RowMenu(UsageStatementRow Row, double ClientX, double ClientY);
+
+    // Rows with the breakdown expanded. Discarded when the popover closes.
+    private readonly HashSet<(Guid RunId, Guid BuildId, int StatementId)> _expanded = [];
+
+    private static (Guid, Guid, int) KeyOf(UsageStatementRow row) => (row.RunId, row.BuildId, row.StatementId);
+
+    private RenderFragment GroupHead(UsageGroup group) =>
+        @<div class="usage-group-head">
+            <span class="usage-group-name">@Text.UsageGroupName(group)</span>
+            <span class="usage-muted">@Text.UsageGroupNote(group)</span>
+        </div>;
+
+    private RenderFragment Meter(UsageKind kind, UsageMeter? meter) =>
+        @<div class="usage-row usage-meter"
+              data-usage-meter="@DataValue.Of(kind)"
+              data-usage-percent="@meter?.Percent"
+              data-usage-level="@(meter is { } known ? DataValue.Of(known.Level) : null)">
+            <span class="usage-name" title="@Text.UsageMeterTooltip(kind)">@Text.UsageMeterName(kind)</span>
+            @if (meter is { } shown)
+            {
+                <span class="usage-percent">@Text.UsagePercent(shown.Percent)</span>
+                <span class="usage-bar"><span class="usage-bar-fill" style="width: @(Math.Min(shown.Percent, 100))%"></span></span>
+                <span class="usage-text">@Text.UsageAmount(shown, kind)</span>
+            }
+            else
+            {
+                <span class="usage-percent">@Text.UsageNone</span>
+            }
+        </div>;
+
+    private void Toggle(UsageStatementRow row)
+    {
+        if (!_expanded.Remove(KeyOf(row)))
+        {
+            _expanded.Add(KeyOf(row));
+        }
+    }
+}

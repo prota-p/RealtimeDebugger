@@ -1,0 +1,30 @@
+/* Popover, without a backdrop. The catcher is transparent, in a layer below the backdrop of the confirmation dialog (ModalFrame). The card appears slightly to the lower right of the clicked point. */
+
+.popover-catcher {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+}
+
+.popover-card {
+    position: fixed;
+    z-index: 96;
+    /* Shown at the width of its content even when opened near the window edge (not shrunk to the width remaining from left. The excess is moved back). */
+    width: max-content;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0 var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--border-elevated);
+    border-radius: 4px;
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-elevated);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.popover-card:focus {
+    outline: none;
+}

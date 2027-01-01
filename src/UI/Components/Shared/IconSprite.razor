@@ -1,0 +1,9 @@
+@* The only place for icon definitions. Rendered only once per page, and Icon references it with <use>.
+   IconCatalog reads the shapes from the SVG in Components/Shared/Icons/ (general/ = general icons, marks/ = observation marks; coding-standards-ui.md「テーマ・情報密度・アイコン」). *@
+
+<svg class="icon-sprite" aria-hidden="true" focusable="false">
+    @foreach (var symbol in IconCatalog.Symbols)
+    {
+        <symbol id="@symbol.Id" viewBox="@symbol.ViewBox">@((MarkupString)symbol.Inner)</symbol>
+    }
+</svg>

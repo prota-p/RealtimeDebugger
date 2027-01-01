@@ -1,0 +1,35 @@
+/* Shapes (icons) are drawn at the font size (1em), so the sizes of the shape and the number are given by font size. The color is chosen by kind (infinite = --held, finite = --waitpoint). */
+.held-marks {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.held-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    font-family: var(--font-ui);
+    font-size: var(--mark-size);
+    font-weight: 600;
+    line-height: 1;
+}
+
+/* The shape has the same size as the mark of a placed wait (--mark-size). The number is one step smaller than the UI text. */
+.held-mark-count {
+    font-size: calc(var(--ui-font-size) - 1px);
+}
+
+.held-mark[data-held-mark="infinite"] {
+    color: var(--held);
+}
+
+.held-mark[data-held-mark="finite"] {
+    color: var(--waitpoint);
+}
+
+/* The mark for 0 (status bar) only shows the count, so it has no semantic color. */
+.held-mark[data-held-threads="0"] {
+    color: var(--fg-muted);
+}

@@ -1,0 +1,13 @@
+{
+  "trace": {
+    "expressions": [
+      {
+        "expression": "new Shop.Money(order.Total).Amount"
+      }
+    ]
+  },
+  "wait": {
+    "ms": 2147483647
+  },
+  "note": "合計の確定"
+}

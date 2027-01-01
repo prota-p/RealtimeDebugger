@@ -1,0 +1,141 @@
+/* Appearance of the small bordered button. The parent decides where it goes (order, margins); here there are only the border, text and shape. */
+
+.tool-button {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: none;
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    cursor: pointer;
+}
+
+/* Pill. Flex, because a label and small marks (dot, note, close mark) are lined up inside. */
+.tool-button-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: calc(var(--row-height) - 2px);
+    border-radius: 9px;
+    background-color: var(--bg-control);
+}
+
+/* Borderless button. Shows a state in text (distinguished by shape from operation buttons). The hover background indicates that it is clickable. */
+.tool-button-bare {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    border-color: transparent;
+    color: var(--fg);
+}
+
+/* Joined switch. Borders of adjacent segments overlap into one, and only the corners at both ends are rounded. */
+.tool-button-segment {
+    border-radius: 0;
+}
+
+.tool-button-segment:first-child {
+    border-radius: 3px 0 0 3px;
+}
+
+.tool-button-segment:last-child {
+    border-radius: 0 3px 3px 0;
+}
+
+.tool-button-segment + .tool-button-segment {
+    margin-left: -1px;
+}
+
+/* Puts the border of the chosen segment above the overlapping border of its neighbor. */
+.tool-button-segment[data-selected="true"] {
+    position: relative;
+}
+
+/* Shrinking button. Shrinks to nearly 0 width within its row, and cuts the text with an ellipsis (the "shrinking part" of the narrow screen rules). */
+.tool-button-shrinks {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.tool-button-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tool-button:hover:enabled {
+    background-color: var(--bg-hover);
+    color: var(--fg);
+}
+
+.tool-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Chosen mark (the chosen one of joined segments, a toggle that is on, a filter pill). The same fill everywhere. */
+.tool-button[data-selected="true"],
+.tool-button[data-selected="true"]:hover:enabled {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--fg);
+}
+
+/* Emphasis: when chosen, a color different from the ordinary chosen mark (so that viewing a past record is not overlooked. Recording in the toolbar). */
+.tool-button-emphasized[data-selected="true"],
+.tool-button-emphasized[data-selected="true"]:hover:enabled {
+    border-color: var(--warning);
+    background-color: var(--warning);
+    color: var(--bg);
+}
+
+/* Deleting operation (`Remove` in a confirmation dialog). The filled background shows that it is a button to click, and the color tells that it cannot be undone. */
+.tool-button[data-danger="true"] {
+    border-color: var(--danger);
+    background-color: var(--danger);
+    color: var(--fg);
+    font-weight: 600;
+}
+
+.tool-button[data-danger="true"]:hover:enabled {
+    border-color: var(--fg);
+    background-color: var(--danger);
+    color: var(--fg);
+}
+
+/* The way back from an unusual state. Not filled (a fill says a state); the border takes the color of the state it leaves, and a ring grows and fades slowly while the inside breathes in the same color.
+   Pulsing means "the way back", as spinning means "waiting for the reply". */
+.tool-button[data-way-back]:enabled {
+    --way-back: var(--accent);
+    border-color: var(--way-back);
+    color: var(--fg);
+    animation: tool-button-way-back 1.6s ease-in-out infinite;
+}
+
+.tool-button[data-way-back="emphasized"]:enabled {
+    --way-back: var(--warning);
+}
+
+/* A joined segment goes above its neighbors, so that the ring is not cut. */
+.tool-button-segment[data-way-back]:enabled {
+    position: relative;
+    z-index: 1;
+}
+
+/* The ring alone is too faint to be found, so the inside breathes too: a tint of the same color that fades with the ring (an inset shadow, so that the background of each shape stays as it is). */
+@keyframes tool-button-way-back {
+    0%, 100% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--way-back) 90%, transparent), inset 0 0 0 100vmax color-mix(in srgb, var(--way-back) 45%, transparent);
+    }
+
+    65% {
+        box-shadow: 0 0 0 8px color-mix(in srgb, var(--way-back) 0%, transparent), inset 0 0 0 100vmax color-mix(in srgb, var(--way-back) 0%, transparent);
+    }
+}
+
+/* A request is in progress. Not a fact, so the color does not change; it is dimmed, with the mark for waiting for the reply (PendingMark) inside. */
+.tool-button[data-pending="true"] {
+    opacity: 0.6;
+}

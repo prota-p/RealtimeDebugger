@@ -1,0 +1,766 @@
+#0 Samples.cs 12:5-12:51  private readonly List<int> _items = [1, 2, 3];  <no method>
+#1 Samples.cs 17:5-17:6  {  <Corpus.Samples.Plain_Locals(int, string)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime
+#2 Samples.cs 18:9-18:30  var x = a + b.Length;  <Corpus.Samples.Plain_Locals(int, string)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime
+#3 Samples.cs 19:9-19:23  var y = x * 2;  <Corpus.Samples.Plain_Locals(int, string)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime; x: System.Int32, System.Runtime
+#4 Samples.cs 20:9-20:20  _field = y;  <Corpus.Samples.Plain_Locals(int, string)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime; x: System.Int32, System.Runtime; y: System.Int32, System.Runtime
+#5 Samples.cs 21:9-21:18  return y;  <Corpus.Samples.Plain_Locals(int, string)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime; x: System.Int32, System.Runtime; y: System.Int32, System.Runtime
+#6 Samples.cs 22:5-22:6  }  <Corpus.Samples.Plain_Locals(int, string)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; b: System.String, System.Runtime; x: System.Int32, System.Runtime; y: System.Int32, System.Runtime
+#7 Samples.cs 25:5-25:6  {  <Corpus.Samples.Plain_Static(int)> (entry)
+    a: System.Int32, System.Runtime
+#8 Samples.cs 27:9-27:27  var first = a + 1;  <Corpus.Samples.Plain_Static(int)>
+    a: System.Int32, System.Runtime
+#9 Samples.cs 28:9-28:35  declaredLater = first * 2;  <Corpus.Samples.Plain_Static(int)>
+    a: System.Int32, System.Runtime; first: System.Int32, System.Runtime
+#10 Samples.cs 29:9-29:30  return declaredLater;  <Corpus.Samples.Plain_Static(int)>
+    a: System.Int32, System.Runtime; first: System.Int32, System.Runtime; declaredLater: System.Int32, System.Runtime
+#11 Samples.cs 30:5-30:6  }  <Corpus.Samples.Plain_Static(int)>
+    a: System.Int32, System.Runtime; first: System.Int32, System.Runtime; declaredLater: System.Int32, System.Runtime
+#12 Samples.cs 33:5-33:6  {  <Corpus.Samples.Plain_NestedBlocks(int)> (entry)
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime
+#13 Samples.cs 34:9-34:23  var outer = n;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime
+#14 Samples.cs 35:9-35:10  {  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#15 Samples.cs 36:13-36:35  var inner = outer + 1;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#16 Samples.cs 37:13-37:28  _field = inner;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; inner: System.Int32, System.Runtime
+#17 Samples.cs 38:9-38:10  }  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; inner: System.Int32, System.Runtime
+#18 Samples.cs 39:9-39:19  if (n > 0)  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#19 Samples.cs 40:9-40:10  {  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#20 Samples.cs 41:13-41:34  var inIf = outer * 3;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#21 Samples.cs 42:13-42:28  _field += inIf;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; inIf: System.Int32, System.Runtime
+#22 Samples.cs 43:9-43:10  }  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; inIf: System.Int32, System.Runtime
+#23 Samples.cs 44:9-44:33  var afterBlocks = outer;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime
+#24 Samples.cs 45:9-45:30  _field = afterBlocks;  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; afterBlocks: System.Int32, System.Runtime
+#25 Samples.cs 46:5-46:6  }  <Corpus.Samples.Plain_NestedBlocks(int)>
+    this: Corpus.Samples, Corpus; n: System.Int32, System.Runtime; outer: System.Int32, System.Runtime; afterBlocks: System.Int32, System.Runtime
+#26 Samples.cs 49:5-49:6  {  <Corpus.Samples.Plain_OutAndRef(int, int, int)> (entry)
+    this: Corpus.Samples, Corpus; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime
+#27 Samples.cs 50:9-50:19  counter++;  <Corpus.Samples.Plain_OutAndRef(int, int, int)>
+    this: Corpus.Samples, Corpus; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime
+#28 Samples.cs 51:9-51:41  var before = counter + readOnly;  <Corpus.Samples.Plain_OutAndRef(int, int, int)>
+    this: Corpus.Samples, Corpus; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime
+#29 Samples.cs 52:9-52:25  result = before;  <Corpus.Samples.Plain_OutAndRef(int, int, int)>
+    this: Corpus.Samples, Corpus; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime; before: System.Int32, System.Runtime
+#30 Samples.cs 53:9-53:23  return result;  <Corpus.Samples.Plain_OutAndRef(int, int, int)>
+    this: Corpus.Samples, Corpus; result: System.Int32, System.Runtime; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime; before: System.Int32, System.Runtime
+#31 Samples.cs 54:5-54:6  }  <Corpus.Samples.Plain_OutAndRef(int, int, int)>
+    this: Corpus.Samples, Corpus; result: System.Int32, System.Runtime; counter: System.Int32, System.Runtime; readOnly: System.Int32, System.Runtime; before: System.Int32, System.Runtime
+#32 Samples.cs 57:5-57:6  {  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)> (entry)
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime
+#33 Samples.cs 58:9-58:48  if (int.TryParse(text, out var parsed))  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime
+#34 Samples.cs 59:9-59:10  {  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime
+#35 Samples.cs 60:13-60:29  _field = parsed;  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime
+#36 Samples.cs 61:9-61:10  }  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime
+#37 Samples.cs 62:9-62:52  var (first, second) = (parsed, parsed + 1);  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime
+#38 Samples.cs 63:9-63:33  _field = first + second;  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime; second: System.Int32, System.Runtime; first: System.Int32, System.Runtime
+#39 Samples.cs 64:5-64:6  }  <Corpus.Samples.Plain_OutVarAndDeconstruct(string)>
+    this: Corpus.Samples, Corpus; text: System.String, System.Runtime; parsed: System.Int32, System.Runtime; second: System.Int32, System.Runtime; first: System.Int32, System.Runtime
+#40 Samples.cs 67:5-67:6  {  <Corpus.Samples.Plain_PatternVariable(object)> (entry)
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime
+#41 Samples.cs 68:9-68:47  if (value is string { Length: > 0 } s)  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime
+#42 Samples.cs 69:9-69:10  {  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime
+#43 Samples.cs 70:13-70:31  _field = s.Length;  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime
+#44 Samples.cs 71:9-71:10  }  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime
+#45 Samples.cs 72:9-72:35  var afterPattern = _field;  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime
+#46 Samples.cs 73:9-73:31  _field = afterPattern;  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime; afterPattern: System.Int32, System.Runtime
+#47 Samples.cs 74:5-74:6  }  <Corpus.Samples.Plain_PatternVariable(object)>
+    this: Corpus.Samples, Corpus; value: System.Object, System.Runtime; s: System.String, System.Runtime; afterPattern: System.Int32, System.Runtime
+#48 Samples.cs 79:5-79:6  {  <Corpus.Samples.Async_Basic(int)> (entry)
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#49 Samples.cs 80:9-80:31  var before = seed + 1;  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#50 Samples.cs 81:9-81:29  await Task.Delay(1);  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; before: System.Int32, System.Runtime
+#51 Samples.cs 82:9-82:32  var after = before * 2;  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; before: System.Int32, System.Runtime
+#52 Samples.cs 83:9-83:24  _field = after;  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; before: System.Int32, System.Runtime; after: System.Int32, System.Runtime
+#53 Samples.cs 84:9-84:22  return after;  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; before: System.Int32, System.Runtime; after: System.Int32, System.Runtime
+#54 Samples.cs 85:5-85:6  }  <Corpus.Samples.Async_Basic(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; before: System.Int32, System.Runtime; after: System.Int32, System.Runtime
+#55 Samples.cs 88:5-88:6  {  <Corpus.Samples.Async_LoopWithAwait(List<int>)> (entry)
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections
+#56 Samples.cs 89:9-89:23  var total = 0;  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections
+#57 Samples.cs 90:9-90:16  foreach  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#58 Samples.cs 90:18-90:26  var item  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#59 Samples.cs 90:27-90:29  in  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#60 Samples.cs 90:30-90:35  items  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#61 Samples.cs 91:9-91:10  {  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#62 Samples.cs 92:13-92:27  total += item;  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#63 Samples.cs 93:13-93:33  await Task.Delay(1);  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#64 Samples.cs 94:9-94:10  }  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#65 Samples.cs 95:9-95:24  _field = total;  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#66 Samples.cs 96:5-96:6  }  <Corpus.Samples.Async_LoopWithAwait(List<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections; total: System.Int32, System.Runtime
+#67 Samples.cs 99:5-99:6  {  <Corpus.Samples.Async_Static(string)> (entry)
+    prefix: System.String, System.Runtime
+#68 Samples.cs 100:9-100:34  var built = prefix + "!";  <Corpus.Samples.Async_Static(string)>
+    prefix: System.String, System.Runtime
+#69 Samples.cs 101:9-101:28  await Task.Yield();  <Corpus.Samples.Async_Static(string)>
+    prefix: System.String, System.Runtime; built: System.String, System.Runtime
+#70 Samples.cs 102:9-102:22  return built;  <Corpus.Samples.Async_Static(string)>
+    prefix: System.String, System.Runtime; built: System.String, System.Runtime
+#71 Samples.cs 103:5-103:6  }  <Corpus.Samples.Async_Static(string)>
+    prefix: System.String, System.Runtime; built: System.String, System.Runtime
+#72 Samples.cs 106:5-106:6  {  <Corpus.Samples.Async_TryCatch(int)> (entry)
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#73 Samples.cs 107:9-107:26  var attempts = 0;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#74 Samples.cs 109:9-109:10  {  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#75 Samples.cs 110:13-110:24  attempts++;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#76 Samples.cs 111:13-111:33  await Task.Delay(1);  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#77 Samples.cs 112:13-112:38  _field = attempts + seed;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#78 Samples.cs 113:9-113:10  }  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#79 Samples.cs 114:9-114:45  catch (InvalidOperationException ex)  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#80 Samples.cs 115:9-115:10  {  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime; ex: System.InvalidOperationException, System.Runtime
+#81 Samples.cs 116:13-116:38  var message = ex.Message;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime; ex: System.InvalidOperationException, System.Runtime
+#82 Samples.cs 117:13-117:37  _field = message.Length;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime; ex: System.InvalidOperationException, System.Runtime; message: System.String, System.Runtime
+#83 Samples.cs 118:9-118:10  }  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime; ex: System.InvalidOperationException, System.Runtime; message: System.String, System.Runtime
+#84 Samples.cs 120:9-120:10  {  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#85 Samples.cs 121:13-121:26  attempts = 0;  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#86 Samples.cs 122:9-122:10  }  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#87 Samples.cs 123:5-123:6  }  <Corpus.Samples.Async_TryCatch(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; attempts: System.Int32, System.Runtime
+#88 Samples.cs 128:5-128:6  {  <Corpus.Samples.Iterator_Basic(int)> (entry)
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime
+#89 Samples.cs 129:9-129:21  var sum = 0;  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime
+#90 Samples.cs 130:14-130:23  var i = 0  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime
+#91 Samples.cs 130:25-130:34  i < count  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#92 Samples.cs 130:36-130:39  i++  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#93 Samples.cs 131:9-131:10  {  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#94 Samples.cs 132:13-132:22  sum += i;  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#95 Samples.cs 133:13-133:30  yield return sum;  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#96 Samples.cs 134:9-134:10  }  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#97 Samples.cs 135:5-135:6  }  <Corpus.Samples.Iterator_Basic(int)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; sum: System.Int32, System.Runtime
+#98 Samples.cs 138:5-138:6  {  <Corpus.Samples.Iterator_Async(int, CancellationToken)> (entry)
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime
+#99 Samples.cs 139:9-139:26  var produced = 0;  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime
+#100 Samples.cs 140:9-140:33  while (produced < count)  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#101 Samples.cs 141:9-141:10  {  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#102 Samples.cs 142:13-142:40  await Task.Delay(1, token);  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#103 Samples.cs 143:13-143:24  produced++;  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#104 Samples.cs 144:13-144:35  yield return produced;  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#105 Samples.cs 145:9-145:10  }  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime; produced: System.Int32, System.Runtime
+#106 Samples.cs 146:5-146:6  }  <Corpus.Samples.Iterator_Async(int, CancellationToken)>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime; token: System.Threading.CancellationToken, System.Runtime
+#107 Samples.cs 151:5-151:6  {  <Corpus.Samples.Closure_Capture(int)> (entry)
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#108 Samples.cs 152:9-152:35  var captured = start * 10;  <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#109 Samples.cs 153:9-153:37  var notCaptured = start + 1;  <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#110 Samples.cs 154:9-154:29  Func<int> f = () =>   <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; notCaptured: System.Int32, System.Runtime
+#111 Samples.cs 154:29-154:45  captured + start  <Corpus.Samples.Closure_Capture(int)>
+    captured: System.Int32, System.Runtime; start: System.Int32, System.Runtime
+#112 Samples.cs 155:9-155:30  _field = notCaptured;  <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; notCaptured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#113 Samples.cs 156:9-156:18  return f;  <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; notCaptured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#114 Samples.cs 157:5-157:6  }  <Corpus.Samples.Closure_Capture(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; notCaptured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#115 Samples.cs 160:5-160:6  {  <Corpus.Samples.Closure_CapturesThis(int)> (entry)
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#116 Samples.cs 161:9-161:27  var local = start;  <Corpus.Samples.Closure_CapturesThis(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#117 Samples.cs 162:9-162:29  Func<int> f = () =>   <Corpus.Samples.Closure_CapturesThis(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; local: System.Int32, System.Runtime
+#118 Samples.cs 162:29-162:43  _field + local  <Corpus.Samples.Closure_CapturesThis(int)>
+    this: Corpus.Samples, Corpus; local: System.Int32, System.Runtime
+#119 Samples.cs 163:9-163:18  return f;  <Corpus.Samples.Closure_CapturesThis(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; local: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#120 Samples.cs 164:5-164:6  }  <Corpus.Samples.Closure_CapturesThis(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; local: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#121 Samples.cs 167:5-167:6  {  <Corpus.Samples.Closure_StaticNoCapture()> (entry)
+#122 Samples.cs 168:9-169:1  Func<int, int> f = x =>…  <Corpus.Samples.Closure_StaticNoCapture()>
+#123 Samples.cs 169:9-169:10  {  <Corpus.Samples.Closure_StaticNoCapture()>
+    x: System.Int32, System.Runtime
+#124 Samples.cs 170:13-170:33  var doubled = x * 2;  <Corpus.Samples.Closure_StaticNoCapture()>
+    x: System.Int32, System.Runtime
+#125 Samples.cs 171:13-171:32  return doubled + 1;  <Corpus.Samples.Closure_StaticNoCapture()>
+    x: System.Int32, System.Runtime; doubled: System.Int32, System.Runtime
+#126 Samples.cs 172:9-172:10  }  <Corpus.Samples.Closure_StaticNoCapture()>
+    x: System.Int32, System.Runtime; doubled: System.Int32, System.Runtime
+#127 Samples.cs 173:9-173:18  return f;  <Corpus.Samples.Closure_StaticNoCapture()>
+    f: System.Func`2[[System.Int32, System.Runtime],[System.Int32, System.Runtime]], System.Runtime
+#128 Samples.cs 174:5-174:6  }  <Corpus.Samples.Closure_StaticNoCapture()>
+    f: System.Func`2[[System.Int32, System.Runtime],[System.Int32, System.Runtime]], System.Runtime
+#129 Samples.cs 177:5-177:6  {  <Corpus.Samples.Closure_LambdaBodyStatements(int)> (entry)
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#130 Samples.cs 178:9-178:24  var offset = 5;  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime
+#131 Samples.cs 179:9-180:1  Func<int, int> f = x =>…  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; offset: System.Int32, System.Runtime
+#132 Samples.cs 180:9-180:10  {  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    x: System.Int32, System.Runtime; offset: System.Int32, System.Runtime
+#133 Samples.cs 181:13-181:36  var inner = x + offset;  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    x: System.Int32, System.Runtime; offset: System.Int32, System.Runtime
+#134 Samples.cs 182:13-182:35  var twice = inner * 2;  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    x: System.Int32, System.Runtime; offset: System.Int32, System.Runtime; inner: System.Int32, System.Runtime
+#135 Samples.cs 183:13-183:26  return twice;  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    x: System.Int32, System.Runtime; offset: System.Int32, System.Runtime; inner: System.Int32, System.Runtime; twice: System.Int32, System.Runtime
+#136 Samples.cs 184:9-184:10  }  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    x: System.Int32, System.Runtime; offset: System.Int32, System.Runtime; inner: System.Int32, System.Runtime; twice: System.Int32, System.Runtime
+#137 Samples.cs 185:9-185:25  return f(start);  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; offset: System.Int32, System.Runtime; f: System.Func`2[[System.Int32, System.Runtime],[System.Int32, System.Runtime]], System.Runtime
+#138 Samples.cs 186:5-186:6  }  <Corpus.Samples.Closure_LambdaBodyStatements(int)>
+    this: Corpus.Samples, Corpus; start: System.Int32, System.Runtime; offset: System.Int32, System.Runtime; f: System.Func`2[[System.Int32, System.Runtime],[System.Int32, System.Runtime]], System.Runtime
+#139 Samples.cs 189:5-189:6  {  <Corpus.Samples.Closure_AsyncPlusLambda(int)> (entry)
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#140 Samples.cs 190:9-190:33  var captured = seed + 5;  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime
+#141 Samples.cs 191:9-191:29  await Task.Delay(1);  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#142 Samples.cs 192:9-192:29  Func<int> f = () =>   <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#143 Samples.cs 192:29-192:41  captured * 2  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    captured: System.Int32, System.Runtime
+#144 Samples.cs 193:9-193:26  var result = f();  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#145 Samples.cs 194:9-194:23  return result;  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime; result: System.Int32, System.Runtime
+#146 Samples.cs 195:5-195:6  }  <Corpus.Samples.Closure_AsyncPlusLambda(int)>
+    this: Corpus.Samples, Corpus; seed: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; f: System.Func`1[[System.Int32, System.Runtime]], System.Runtime; result: System.Int32, System.Runtime
+#147 Samples.cs 198:5-198:6  {  <Corpus.Samples.Closure_NestedLambda(int)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#148 Samples.cs 199:9-199:35  var outerCaptured = a + 1;  <Corpus.Samples.Closure_NestedLambda(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#149 Samples.cs 200:9-201:1  Func<int, Func<int>> outer = x =>…  <Corpus.Samples.Closure_NestedLambda(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime
+#150 Samples.cs 201:9-201:10  {  <Corpus.Samples.Closure_NestedLambda(int)>
+    x: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime
+#151 Samples.cs 202:13-202:44  var middle = x + outerCaptured;  <Corpus.Samples.Closure_NestedLambda(int)>
+    x: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime
+#152 Samples.cs 203:13-203:37  Func<int> inner = () =>   <Corpus.Samples.Closure_NestedLambda(int)>
+    x: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime; middle: System.Int32, System.Runtime
+#153 Samples.cs 203:37-203:59  middle + outerCaptured  <Corpus.Samples.Closure_NestedLambda(int)>
+    middle: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime
+#154 Samples.cs 204:13-204:26  return inner;  <Corpus.Samples.Closure_NestedLambda(int)>
+    x: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime; middle: System.Int32, System.Runtime; inner: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#155 Samples.cs 205:9-205:10  }  <Corpus.Samples.Closure_NestedLambda(int)>
+    x: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime; middle: System.Int32, System.Runtime; inner: System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+#156 Samples.cs 206:9-206:27  return outer(a)();  <Corpus.Samples.Closure_NestedLambda(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime; outer: System.Func`2[[System.Int32, System.Runtime],[System.Func`1[[System.Int32, System.Runtime]], System.Runtime]], System.Runtime
+#157 Samples.cs 207:5-207:6  }  <Corpus.Samples.Closure_NestedLambda(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; outerCaptured: System.Int32, System.Runtime; outer: System.Func`2[[System.Int32, System.Runtime],[System.Func`1[[System.Int32, System.Runtime]], System.Runtime]], System.Runtime
+#158 Samples.cs 212:5-212:6  {  <Corpus.Samples.LocalFn_Capturing(int)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#159 Samples.cs 213:9-213:30  var captured = a * 2;  <Corpus.Samples.LocalFn_Capturing(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#160 Samples.cs 215:9-215:10  {  <Corpus.Samples.LocalFn_Capturing.Add(int)> (entry)
+    x: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#161 Samples.cs 216:13-216:36  var sum = x + captured;  <Corpus.Samples.LocalFn_Capturing.Add(int)>
+    x: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#162 Samples.cs 217:13-217:24  return sum;  <Corpus.Samples.LocalFn_Capturing.Add(int)>
+    x: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; sum: System.Int32, System.Runtime
+#163 Samples.cs 218:9-218:10  }  <Corpus.Samples.LocalFn_Capturing.Add(int)>
+    x: System.Int32, System.Runtime; captured: System.Int32, System.Runtime; sum: System.Int32, System.Runtime
+#164 Samples.cs 219:9-219:23  return Add(1);  <Corpus.Samples.LocalFn_Capturing(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#165 Samples.cs 220:5-220:6  }  <Corpus.Samples.LocalFn_Capturing(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#166 Samples.cs 223:5-223:6  {  <Corpus.Samples.LocalFn_Static(int)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#167 Samples.cs 224:9-224:29  var doubled = a * 2;  <Corpus.Samples.LocalFn_Static(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#168 Samples.cs 226:9-226:10  {  <Corpus.Samples.LocalFn_Static.Square(int)> (entry)
+    x: System.Int32, System.Runtime
+#169 Samples.cs 227:13-227:33  var product = x * x;  <Corpus.Samples.LocalFn_Static.Square(int)>
+    x: System.Int32, System.Runtime
+#170 Samples.cs 228:13-228:28  return product;  <Corpus.Samples.LocalFn_Static.Square(int)>
+    x: System.Int32, System.Runtime; product: System.Int32, System.Runtime
+#171 Samples.cs 229:9-229:10  }  <Corpus.Samples.LocalFn_Static.Square(int)>
+    x: System.Int32, System.Runtime; product: System.Int32, System.Runtime
+#172 Samples.cs 230:9-230:32  return Square(doubled);  <Corpus.Samples.LocalFn_Static(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; doubled: System.Int32, System.Runtime
+#173 Samples.cs 231:5-231:6  }  <Corpus.Samples.LocalFn_Static(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; doubled: System.Int32, System.Runtime
+#174 Samples.cs 236:5-236:6  {  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)> (entry)
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime
+#175 Samples.cs 237:9-237:23  var total = 0;  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime
+#176 Samples.cs 238:9-238:16  foreach  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#177 Samples.cs 238:18-238:26  var item  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#178 Samples.cs 238:27-238:29  in  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#179 Samples.cs 238:30-238:35  items  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#180 Samples.cs 239:9-239:10  {  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#181 Samples.cs 240:13-240:27  total += item;  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#182 Samples.cs 241:9-241:10  }  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime; item: System.Int32, System.Runtime
+#183 Samples.cs 242:9-242:22  return total;  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#184 Samples.cs 243:5-243:6  }  <Corpus.Samples.Lowering_Foreach(IEnumerable<int>)>
+    this: Corpus.Samples, Corpus; items: System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime; total: System.Int32, System.Runtime
+#185 Samples.cs 246:5-246:6  {  <Corpus.Samples.Lowering_UsingStatement()> (entry)
+    this: Corpus.Samples, Corpus
+#186 Samples.cs 247:16-247:47  var stream = new MemoryStream()  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus
+#187 Samples.cs 248:9-248:10  {  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime
+#188 Samples.cs 249:13-249:40  var length = stream.Length;  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime
+#189 Samples.cs 250:13-250:34  _field = (int)length;  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime; length: System.Int64, System.Runtime
+#190 Samples.cs 251:9-251:10  }  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime; length: System.Int64, System.Runtime
+#191 Samples.cs 252:5-252:6  }  <Corpus.Samples.Lowering_UsingStatement()>
+    this: Corpus.Samples, Corpus
+#192 Samples.cs 255:5-255:6  {  <Corpus.Samples.Lowering_UsingDeclaration()> (entry)
+    this: Corpus.Samples, Corpus
+#193 Samples.cs 256:9-256:47  using var stream = new MemoryStream();  <Corpus.Samples.Lowering_UsingDeclaration()>
+    this: Corpus.Samples, Corpus
+#194 Samples.cs 257:9-257:36  var length = stream.Length;  <Corpus.Samples.Lowering_UsingDeclaration()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime
+#195 Samples.cs 258:9-258:30  _field = (int)length;  <Corpus.Samples.Lowering_UsingDeclaration()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime; length: System.Int64, System.Runtime
+#196 Samples.cs 259:5-259:6  }  <Corpus.Samples.Lowering_UsingDeclaration()>
+    this: Corpus.Samples, Corpus; stream: System.IO.MemoryStream, System.Runtime; length: System.Int64, System.Runtime
+#197 Samples.cs 262:5-262:6  {  <Corpus.Samples.Lowering_Lock()> (entry)
+    this: Corpus.Samples, Corpus
+#198 Samples.cs 263:9-263:22  lock (_items)  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus
+#199 Samples.cs 264:9-264:10  {  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus
+#200 Samples.cs 265:13-265:38  var count = _items.Count;  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus
+#201 Samples.cs 266:13-266:28  _field = count;  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime
+#202 Samples.cs 267:9-267:10  }  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus; count: System.Int32, System.Runtime
+#203 Samples.cs 268:5-268:6  }  <Corpus.Samples.Lowering_Lock()>
+    this: Corpus.Samples, Corpus
+#204 Samples.cs 273:5-273:6  {  <Corpus.Samples.Control_BracelessIfElse(int)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#205 Samples.cs 274:9-274:24  var result = 0;  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#206 Samples.cs 275:9-275:19  if (a > 0)  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; result: System.Int32, System.Runtime
+#207 Samples.cs 276:13-276:24  result = a;  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; result: System.Int32, System.Runtime
+#208 Samples.cs 278:13-278:25  result = -a;  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; result: System.Int32, System.Runtime
+#209 Samples.cs 279:9-279:23  return result;  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; result: System.Int32, System.Runtime
+#210 Samples.cs 280:5-280:6  }  <Corpus.Samples.Control_BracelessIfElse(int)>
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime; result: System.Int32, System.Runtime
+#211 Samples.cs 283:5-283:6  {  <Corpus.Samples.Control_SwitchStatement(int)> (entry)
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#212 Samples.cs 284:9-284:24  var label = "";  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#213 Samples.cs 285:9-285:22  switch (kind)  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime
+#214 Samples.cs 288:17-288:35  var zero = "zero";  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime
+#215 Samples.cs 289:17-289:30  label = zero;  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#216 Samples.cs 290:17-290:23  break;  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#217 Samples.cs 292:17-292:31  label = "one";  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#218 Samples.cs 293:17-293:23  break;  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#219 Samples.cs 295:17-295:32  label = "many";  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#220 Samples.cs 296:17-296:23  break;  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime; zero: System.String, System.Runtime
+#221 Samples.cs 298:9-298:22  return label;  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime
+#222 Samples.cs 299:5-299:6  }  <Corpus.Samples.Control_SwitchStatement(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; label: System.String, System.Runtime
+#223 Samples.cs 302:5-302:6  {  <Corpus.Samples.Control_SwitchExpression(int)> (entry)
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#224 Samples.cs 303:9-303:25  var text = kind   <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#225 Samples.cs 303:25-305:1  switch…  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#226 Samples.cs 305:18-305:24  "zero"  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#227 Samples.cs 306:18-306:23  "one"  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#228 Samples.cs 307:18-307:24  "many"  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime
+#229 Samples.cs 309:9-309:21  return text;  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; text: System.String, System.Runtime
+#230 Samples.cs 310:5-310:6  }  <Corpus.Samples.Control_SwitchExpression(int)>
+    this: Corpus.Samples, Corpus; kind: System.Int32, System.Runtime; text: System.String, System.Runtime
+#231 Samples.cs 313:5-313:6  {  <Corpus.Samples.Control_InfiniteFor(int)> (entry)
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime
+#232 Samples.cs 314:9-314:19  var i = 0;  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime
+#233 Samples.cs 316:9-316:10  {  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#234 Samples.cs 317:13-317:17  i++;  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#235 Samples.cs 318:13-318:28  if (i >= limit)  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#236 Samples.cs 318:29-318:35  break;  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#237 Samples.cs 319:9-319:10  }  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#238 Samples.cs 320:9-320:18  return i;  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#239 Samples.cs 321:5-321:6  }  <Corpus.Samples.Control_InfiniteFor(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#240 Samples.cs 324:5-324:6  {  <Corpus.Samples.Control_WhileDo(int)> (entry)
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime
+#241 Samples.cs 325:9-325:19  var i = 0;  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime
+#242 Samples.cs 326:9-326:26  while (i < limit)  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#243 Samples.cs 326:27-326:31  i++;  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#244 Samples.cs 328:9-328:10  {  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#245 Samples.cs 329:13-329:26  var step = 1;  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#246 Samples.cs 330:13-330:23  i -= step;  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime; step: System.Int32, System.Runtime
+#247 Samples.cs 331:9-331:10  }  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime; step: System.Int32, System.Runtime
+#248 Samples.cs 331:11-331:25  while (i > 0);  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#249 Samples.cs 332:9-332:18  return i;  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#250 Samples.cs 333:5-333:6  }  <Corpus.Samples.Control_WhileDo(int)>
+    this: Corpus.Samples, Corpus; limit: System.Int32, System.Runtime; i: System.Int32, System.Runtime
+#251 Samples.cs 337:38-337:52  a * 2 + _field  <Corpus.Samples.Expr_Method(int)> (entry)
+    this: Corpus.Samples, Corpus; a: System.Int32, System.Runtime
+#252 Samples.cs 339:33-339:43  _field + 1  <Corpus.Samples.Expr_Property.get> (entry)
+    this: Corpus.Samples, Corpus
+#253 Samples.cs 341:35-341:48  _items[index]  <Corpus.Samples.this[int].get> (entry)
+    this: Corpus.Samples, Corpus; index: System.Int32, System.Runtime
+#254 Samples.cs 346:5-346:6  {  <Corpus.Samples.Generic_Method<T>(T, int)> (entry)
+    this: Corpus.Samples, Corpus; value: ?; times: System.Int32, System.Runtime
+#255 Samples.cs 347:9-347:26  var copy = value;  <Corpus.Samples.Generic_Method<T>(T, int)>
+    this: Corpus.Samples, Corpus; value: ?; times: System.Int32, System.Runtime
+#256 Samples.cs 348:9-348:27  var count = times;  <Corpus.Samples.Generic_Method<T>(T, int)>
+    this: Corpus.Samples, Corpus; value: ?; times: System.Int32, System.Runtime; copy: ?
+#257 Samples.cs 349:9-349:21  return copy;  <Corpus.Samples.Generic_Method<T>(T, int)>
+    this: Corpus.Samples, Corpus; value: ?; times: System.Int32, System.Runtime; copy: ?; count: System.Int32, System.Runtime
+#258 Samples.cs 350:5-350:6  }  <Corpus.Samples.Generic_Method<T>(T, int)>
+    this: Corpus.Samples, Corpus; value: ?; times: System.Int32, System.Runtime; copy: ?; count: System.Int32, System.Runtime
+#259 Samples.cs 355:5-355:6  {  <Corpus.Samples.Excluded_RefStructAndPointer(int[])> (entry)
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime
+#260 Samples.cs 356:9-356:40  Span<int> span = data.AsSpan();  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime
+#261 Samples.cs 357:9-357:34  var length = span.Length;  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime
+#262 Samples.cs 359:9-359:10  {  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#263 Samples.cs 360:20-360:33  int* p = data  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#264 Samples.cs 361:13-361:14  {  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#265 Samples.cs 362:17-362:37  var firstValue = *p;  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#266 Samples.cs 363:17-363:38  length += firstValue;  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime; firstValue: System.Int32, System.Runtime
+#267 Samples.cs 364:13-364:14  }  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime; firstValue: System.Int32, System.Runtime
+#268 Samples.cs 365:9-365:10  }  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#269 Samples.cs 366:9-366:23  return length;  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#270 Samples.cs 367:5-367:6  }  <Corpus.Samples.Excluded_RefStructAndPointer(int[])>
+    this: Corpus.Samples, Corpus; data: System.Int32[], System.Runtime; length: System.Int32, System.Runtime
+#271 Samples.cs 375:5-375:6  {  <Corpus.SampleStruct.Struct_Instance(int)> (entry)
+    this: Corpus.SampleStruct, Corpus; add: System.Int32, System.Runtime
+#272 Samples.cs 376:9-376:33  var next = _value + add;  <Corpus.SampleStruct.Struct_Instance(int)>
+    this: Corpus.SampleStruct, Corpus; add: System.Int32, System.Runtime
+#273 Samples.cs 377:9-377:23  _value = next;  <Corpus.SampleStruct.Struct_Instance(int)>
+    this: Corpus.SampleStruct, Corpus; add: System.Int32, System.Runtime; next: System.Int32, System.Runtime
+#274 Samples.cs 378:5-378:6  }  <Corpus.SampleStruct.Struct_Instance(int)>
+    this: Corpus.SampleStruct, Corpus; add: System.Int32, System.Runtime; next: System.Int32, System.Runtime
+#275 Samples.cs 384:21-384:67  PrimaryCtor(int seed, string name, int unused)  <Corpus.PrimaryCtor.PrimaryCtor(int, string, int)> (entry)
+    seed: System.Int32, System.Runtime; name: System.String, System.Runtime; unused: System.Int32, System.Runtime
+#276 Samples.cs 386:5-386:45  private readonly int _base = unused * 2;  <no method>
+    seed: System.Int32, System.Runtime; name: System.String, System.Runtime; unused: System.Int32, System.Runtime
+#277 Samples.cs 389:5-389:6  {  <Corpus.PrimaryCtor.Use(int)> (entry)
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime
+#278 Samples.cs 390:9-390:34  var y = x + seed + _base;  <Corpus.PrimaryCtor.Use(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime
+#279 Samples.cs 391:9-391:32  return y + name.Length;  <Corpus.PrimaryCtor.Use(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime; y: System.Int32, System.Runtime
+#280 Samples.cs 392:5-392:6  }  <Corpus.PrimaryCtor.Use(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime; y: System.Int32, System.Runtime
+#281 Samples.cs 395:5-395:6  {  <Corpus.PrimaryCtor.UseAsync(int)> (entry)
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime
+#282 Samples.cs 396:9-396:28  await Task.Yield();  <Corpus.PrimaryCtor.UseAsync(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime
+#283 Samples.cs 397:9-397:26  var z = x + seed;  <Corpus.PrimaryCtor.UseAsync(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime
+#284 Samples.cs 398:9-398:18  return z;  <Corpus.PrimaryCtor.UseAsync(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime; z: System.Int32, System.Runtime
+#285 Samples.cs 399:5-399:6  }  <Corpus.PrimaryCtor.UseAsync(int)>
+    this: Corpus.PrimaryCtor, Corpus; x: System.Int32, System.Runtime; seed: System.Int32, System.Runtime; name: System.String, System.Runtime; z: System.Int32, System.Runtime
+#286 Samples.cs 408:5-408:6  {  <Corpus.Lambdas.AsyncLambda_Capturing(int)> (entry)
+    this: Corpus.Lambdas, Corpus; a: System.Int32, System.Runtime
+#287 Samples.cs 409:9-409:30  var captured = a + 1;  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    this: Corpus.Lambdas, Corpus; a: System.Int32, System.Runtime
+#288 Samples.cs 410:9-411:1  return async () =>…  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    this: Corpus.Lambdas, Corpus; a: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#289 Samples.cs 411:9-411:10  {  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    captured: System.Int32, System.Runtime
+#290 Samples.cs 412:13-412:32  await Task.Yield();  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    captured: System.Int32, System.Runtime
+#291 Samples.cs 413:13-413:38  var inner = captured * 2;  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    captured: System.Int32, System.Runtime
+#292 Samples.cs 414:13-414:26  return inner;  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    captured: System.Int32, System.Runtime; inner: System.Int32, System.Runtime
+#293 Samples.cs 415:9-415:10  }  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    captured: System.Int32, System.Runtime; inner: System.Int32, System.Runtime
+#294 Samples.cs 416:5-416:6  }  <Corpus.Lambdas.AsyncLambda_Capturing(int)>
+    this: Corpus.Lambdas, Corpus; a: System.Int32, System.Runtime; captured: System.Int32, System.Runtime
+#295 Samples.cs 420:5-420:6  {  <Corpus.Lambdas.AsyncLambda_ThisOnly()> (entry)
+    this: Corpus.Lambdas, Corpus
+#296 Samples.cs 421:9-422:1  return async () =>…  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#297 Samples.cs 422:9-422:10  {  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#298 Samples.cs 423:13-423:32  await Task.Yield();  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#299 Samples.cs 424:13-424:24  _field = 1;  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#300 Samples.cs 425:9-425:10  }  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#301 Samples.cs 426:5-426:6  }  <Corpus.Lambdas.AsyncLambda_ThisOnly()>
+    this: Corpus.Lambdas, Corpus
+#302 Samples.cs 430:5-430:6  {  <Corpus.Lambdas.Generic_Closure<T>(T)> (entry)
+    this: Corpus.Lambdas, Corpus; value: ?
+#303 Samples.cs 431:9-431:26  var copy = value;  <Corpus.Lambdas.Generic_Closure<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?
+#304 Samples.cs 432:9-432:22  return () =>   <Corpus.Lambdas.Generic_Closure<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?; copy: ?
+#305 Samples.cs 432:22-432:26  copy  <Corpus.Lambdas.Generic_Closure<T>(T)>
+    copy: ?
+#306 Samples.cs 433:5-433:6  }  <Corpus.Lambdas.Generic_Closure<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?; copy: ?
+#307 Samples.cs 436:5-436:6  {  <Corpus.Lambdas.Generic_Async<T>(T)> (entry)
+    this: Corpus.Lambdas, Corpus; value: ?
+#308 Samples.cs 437:9-437:28  await Task.Yield();  <Corpus.Lambdas.Generic_Async<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?
+#309 Samples.cs 438:9-438:26  var kept = value;  <Corpus.Lambdas.Generic_Async<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?
+#310 Samples.cs 439:9-439:21  return kept;  <Corpus.Lambdas.Generic_Async<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?; kept: ?
+#311 Samples.cs 440:5-440:6  }  <Corpus.Lambdas.Generic_Async<T>(T)>
+    this: Corpus.Lambdas, Corpus; value: ?; kept: ?
+#312 Samples.cs 444:15-444:21  Person  <Corpus.Person.Person(Person)> (entry)
+    this: Corpus.Person, Corpus; original: Corpus.Person, Corpus
+#313 Samples.cs 444:15-444:43  Person(string Name, int Age)  <Corpus.Person.Person(string, int)> (entry)
+    Name: System.String, System.Runtime; Age: System.Int32, System.Runtime
+#314 Samples.cs 444:22-444:33  string Name  <Corpus.Person.Name.get> (entry)
+    this: Corpus.Person, Corpus
+#315 Samples.cs 444:22-444:33  string Name  <Corpus.Person.Name.init> (entry)
+    this: Corpus.Person, Corpus; value: System.String, System.Runtime
+#316 Samples.cs 444:35-444:42  int Age  <Corpus.Person.Age.get> (entry)
+    this: Corpus.Person, Corpus
+#317 Samples.cs 444:35-444:42  int Age  <Corpus.Person.Age.init> (entry)
+    this: Corpus.Person, Corpus; value: System.Int32, System.Runtime
+#318 Samples.cs 446:24-446:28  get;  <Corpus.Person.Score.get> (entry)
+    this: Corpus.Person, Corpus
+#319 Samples.cs 446:29-446:33  set;  <Corpus.Person.Score.set> (entry)
+    this: Corpus.Person, Corpus; value: System.Int32, System.Runtime
+#320 Samples.cs 449:5-449:6  {  <Corpus.Person.Describe()> (entry)
+    this: Corpus.Person, Corpus
+#321 Samples.cs 450:9-450:36  var text = $"{Name}:{Age}";  <Corpus.Person.Describe()>
+    this: Corpus.Person, Corpus
+#322 Samples.cs 451:9-451:21  return text;  <Corpus.Person.Describe()>
+    this: Corpus.Person, Corpus; text: System.String, System.Runtime
+#323 Samples.cs 452:5-452:6  }  <Corpus.Person.Describe()>
+    this: Corpus.Person, Corpus; text: System.String, System.Runtime
+#324 Samples.cs 458:5-458:49  private static readonly int s_seed = 40 + 2;  <no method>
+#325 Samples.cs 459:5-459:35  private int _counter = s_seed;  <no method>
+#326 Samples.cs 461:5-461:26  public Initializers()  <Corpus.Initializers.Initializers()> (entry)
+#327 Samples.cs 462:5-462:6  {  <Corpus.Initializers.Initializers()>
+    this: Corpus.Initializers, Corpus
+#328 Samples.cs 463:9-463:20  _counter++;  <Corpus.Initializers.Initializers()>
+    this: Corpus.Initializers, Corpus
+#329 Samples.cs 464:5-464:6  }  <Corpus.Initializers.Initializers()>
+    this: Corpus.Initializers, Corpus
+#330 Samples.cs 466:38-466:44  this()  <Corpus.Initializers.Initializers(int)> (entry)
+    start: System.Int32, System.Runtime
+#331 Samples.cs 467:5-467:6  {  <Corpus.Initializers.Initializers(int)>
+    this: Corpus.Initializers, Corpus; start: System.Int32, System.Runtime
+#332 Samples.cs 468:9-468:27  _counter += start;  <Corpus.Initializers.Initializers(int)>
+    this: Corpus.Initializers, Corpus; start: System.Int32, System.Runtime
+#333 Samples.cs 469:5-469:6  }  <Corpus.Initializers.Initializers(int)>
+    this: Corpus.Initializers, Corpus; start: System.Int32, System.Runtime
+#334 Samples.cs 471:27-471:35  _counter  <Corpus.Initializers.Counter.get> (entry)
+    this: Corpus.Initializers, Corpus
+#335 Samples.cs 474:14-474:40  InitializerBase(int value)  <Corpus.InitializerBase.InitializerBase(int)> (entry)
+    value: System.Int32, System.Runtime
+#336 Samples.cs 476:24-476:28  get;  <Corpus.InitializerBase.Value.get> (entry)
+    this: Corpus.InitializerBase, Corpus
+#337 Samples.cs 476:33-476:38  value  <no method>
+    value: System.Int32, System.Runtime
+#338 Samples.cs 482:5-482:28  private int _count = 1;  <no method> [sites: 2]
+#339 Samples.cs 483:5-483:51  private readonly Func<int, int> _twice = x =>   <no method> [sites: 2]
+#340 Samples.cs 483:51-483:56  x * 2  <no method> [sites: 2]
+    x: System.Int32, System.Runtime
+#341 Samples.cs 485:23-485:27  get;  <Corpus.SharedInitializers.Auto.get> (entry)
+    this: Corpus.SharedInitializers, Corpus
+#342 Samples.cs 485:28-485:32  set;  <Corpus.SharedInitializers.Auto.set> (entry)
+    this: Corpus.SharedInitializers, Corpus; value: System.Int32, System.Runtime
+#343 Samples.cs 485:37-485:38  5  <no method> [sites: 2]
+#344 Samples.cs 487:35-487:42  base(0)  <Corpus.SharedInitializers.SharedInitializers()> (entry)
+#345 Samples.cs 488:5-488:6  {  <Corpus.SharedInitializers.SharedInitializers()>
+    this: Corpus.SharedInitializers, Corpus
+#346 Samples.cs 489:9-489:18  _count++;  <Corpus.SharedInitializers.SharedInitializers()>
+    this: Corpus.SharedInitializers, Corpus
+#347 Samples.cs 490:5-490:6  }  <Corpus.SharedInitializers.SharedInitializers()>
+    this: Corpus.SharedInitializers, Corpus
+#348 Samples.cs 492:44-492:59  base(start * 2)  <Corpus.SharedInitializers.SharedInitializers(int)> (entry)
+    start: System.Int32, System.Runtime
+#349 Samples.cs 493:5-493:6  {  <Corpus.SharedInitializers.SharedInitializers(int)>
+    this: Corpus.SharedInitializers, Corpus; start: System.Int32, System.Runtime
+#350 Samples.cs 494:9-494:33  _count += _twice(start);  <Corpus.SharedInitializers.SharedInitializers(int)>
+    this: Corpus.SharedInitializers, Corpus; start: System.Int32, System.Runtime
+#351 Samples.cs 495:5-495:6  }  <Corpus.SharedInitializers.SharedInitializers(int)>
+    this: Corpus.SharedInitializers, Corpus; start: System.Int32, System.Runtime
+#352 Samples.cs 497:25-497:38  _count + Auto  <Corpus.SharedInitializers.Count.get> (entry)
+    this: Corpus.SharedInitializers, Corpus
+#353 Samples.cs 503:5-503:28  private int _value = 3;  <no method>
+#354 Samples.cs 505:25-505:31  _value  <Corpus.ImplicitCtor.Value.get> (entry)
+    this: Corpus.ImplicitCtor, Corpus
+#355 Samples.cs 511:5-511:44  private readonly List<int> _items = [];  <no method>
+    first: System.Int32, System.Runtime
+#356 Samples.cs 513:5-513:35  public DeclaredCtor(int first)  <Corpus.DeclaredCtor.DeclaredCtor(int)> (entry)
+    first: System.Int32, System.Runtime
+#357 Samples.cs 514:5-514:6  {  <Corpus.DeclaredCtor.DeclaredCtor(int)>
+    this: Corpus.DeclaredCtor, Corpus; first: System.Int32, System.Runtime
+#358 Samples.cs 515:9-515:27  _items.Add(first);  <Corpus.DeclaredCtor.DeclaredCtor(int)>
+    this: Corpus.DeclaredCtor, Corpus; first: System.Int32, System.Runtime
+#359 Samples.cs 516:5-516:6  }  <Corpus.DeclaredCtor.DeclaredCtor(int)>
+    this: Corpus.DeclaredCtor, Corpus; first: System.Int32, System.Runtime
+#360 Samples.cs 518:25-518:37  _items.Count  <Corpus.DeclaredCtor.Count.get> (entry)
+    this: Corpus.DeclaredCtor, Corpus
+#361 Samples.cs 525:5-525:6  {  <Corpus.StructInitializers.StructInitializers()> (entry)
+    this: Corpus.StructInitializers, Corpus
+#362 Samples.cs 526:5-526:6  }  <Corpus.StructInitializers.StructInitializers()>
+    this: Corpus.StructInitializers, Corpus
+#363 Samples.cs 529:5-529:6  {  <Corpus.StructInitializers.StructInitializers(int)> (entry)
+    this: Corpus.StructInitializers, Corpus; seed: System.Int32, System.Runtime
+#364 Samples.cs 530:9-530:23  _value = seed;  <Corpus.StructInitializers.StructInitializers(int)>
+    this: Corpus.StructInitializers, Corpus; seed: System.Int32, System.Runtime
+#365 Samples.cs 531:5-531:6  }  <Corpus.StructInitializers.StructInitializers(int)>
+    this: Corpus.StructInitializers, Corpus; seed: System.Int32, System.Runtime
+#366 Samples.cs 533:34-533:48  _value + _step  <Corpus.StructInitializers.Value.get> (entry)
+    this: Corpus.StructInitializers, Corpus
+#367 Samples.cs 535:5-535:27  private int _step = 2;  <no method> [sites: 2]
+    this: Corpus.StructInitializers, Corpus
+#368 Samples.cs 542:5-542:27  private int _step = 2;  <no method>
+    this: Corpus.SingleCtorStruct, Corpus; seed: System.Int32, System.Runtime
+#369 Samples.cs 546:5-546:6  {  <Corpus.SingleCtorStruct.SingleCtorStruct(int)> (entry)
+    this: Corpus.SingleCtorStruct, Corpus; seed: System.Int32, System.Runtime
+#370 Samples.cs 547:9-547:23  _value = seed;  <Corpus.SingleCtorStruct.SingleCtorStruct(int)>
+    this: Corpus.SingleCtorStruct, Corpus; seed: System.Int32, System.Runtime
+#371 Samples.cs 548:5-548:6  }  <Corpus.SingleCtorStruct.SingleCtorStruct(int)>
+    this: Corpus.SingleCtorStruct, Corpus; seed: System.Int32, System.Runtime
+#372 Samples.cs 550:34-550:48  _value + _step  <Corpus.SingleCtorStruct.Value.get> (entry)
+    this: Corpus.SingleCtorStruct, Corpus
+#373 Samples.cs 556:5-556:36  private static int s_count = 1;  <no method>
+#374 Samples.cs 559:5-559:6  {  <Corpus.StaticCtor.static StaticCtor()> (entry)
+#375 Samples.cs 560:9-560:19  s_count++;  <Corpus.StaticCtor.static StaticCtor()>
+#376 Samples.cs 561:5-561:6  }  <Corpus.StaticCtor.static StaticCtor()>
+#377 Samples.cs 563:32-563:39  s_count  <Corpus.StaticCtor.Count.get> (entry)
+static types:
+  #0 Corpus.Samples, Corpus
+  #1 System.Int32, System.Runtime
+  #2 System.String, System.Runtime
+  #3 System.Object, System.Runtime
+  #4 System.Collections.Generic.List`1[[System.Int32, System.Runtime]], System.Collections
+  #5 System.InvalidOperationException, System.Runtime
+  #6 System.Threading.CancellationToken, System.Runtime
+  #7 System.Func`1[[System.Int32, System.Runtime]], System.Runtime
+  #8 System.Func`2[[System.Int32, System.Runtime],[System.Int32, System.Runtime]], System.Runtime
+  #9 System.Func`2[[System.Int32, System.Runtime],[System.Func`1[[System.Int32, System.Runtime]], System.Runtime]], System.Runtime
+  #10 System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime
+  #11 System.IO.MemoryStream, System.Runtime
+  #12 System.Int64, System.Runtime
+  #13 System.Int32[], System.Runtime
+  #14 Corpus.SampleStruct, Corpus
+  #15 Corpus.PrimaryCtor, Corpus
+  #16 Corpus.Lambdas, Corpus
+  #17 Corpus.Person, Corpus
+  #18 Corpus.Initializers, Corpus
+  #19 Corpus.InitializerBase, Corpus
+  #20 Corpus.SharedInitializers, Corpus
+  #21 Corpus.ImplicitCtor, Corpus
+  #22 Corpus.DeclaredCtor, Corpus
+  #23 Corpus.StructInitializers, Corpus
+  #24 Corpus.SingleCtorStruct, Corpus

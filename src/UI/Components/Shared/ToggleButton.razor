@@ -1,0 +1,32 @@
+@* On / off toggle. The on mark (data-selected) is added here, and it looks the same as the chosen one of joined segments (same fill).
+   Semantic data-*, title and disabled pass through. *@
+
+<ToolButton @attributes="AdditionalAttributes"
+            data-selected="@(On ? "true" : "false")"
+            Pending="Pending"
+            StopPropagation="StopPropagation"
+            OnClick="OnToggle">@ChildContent</ToolButton>
+
+@code {
+    [Parameter]
+    public bool On { get; set; }
+
+    /// <summary>Clicked (the caller switches on / off. It comes back as a fact in the reply to the request).</summary>
+    [Parameter]
+    public EventCallback OnToggle { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>A request is waiting for its reply (<see cref="ToolButton.Pending"/>).</summary>
+    [Parameter]
+    public bool Pending { get; set; }
+
+    /// <summary>Does not propagate the click to the row, for use in a list where a row click has another meaning.</summary>
+    [Parameter]
+    public bool StopPropagation { get; set; }
+
+    /// <summary>Pass-through for semantic and state attributes (`data-*` / `title` / `disabled`).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

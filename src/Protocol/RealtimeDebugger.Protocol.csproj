@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>netstandard2.0</TargetFramework>
+		<LangVersion>12.0</LangVersion>
+		<Nullable>enable</Nullable>
+		<!-- Not packaged on its own (bundled in the instrumentation package. B266) -->
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Fixtures" />
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Unit" />
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Architecture" />
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Benchmarks" />
+		<InternalsVisibleTo Include="RealtimeDebugger.Tests.Browser" />
+	</ItemGroup>
+	
+	<ItemGroup>
+		<!-- On netstandard2.0, IAsyncDisposable comes from here. The transitive dependency does not flow to consumers on .NET 5 or later (Channels and others restrict it by TFM), so it is held directly to make it flow -->
+		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
+		<PackageReference Include="Google.Protobuf" Version="3.33.5" />
+		<PackageReference Include="Grpc.Tools" PrivateAssets="All" Version="2.78.0" />
+		<PackageReference Include="System.Text.Json" Version="8.0.5" />
+		<PackageReference Include="System.Threading.Channels" Version="8.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Protobuf Include="Protos\messages.proto" GrpcServices="None" />
+	</ItemGroup>
+
+</Project>

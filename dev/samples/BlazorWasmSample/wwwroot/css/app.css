@@ -1,0 +1,18 @@
+body {
+    font-family: sans-serif;
+    margin: 1rem;
+}
+
+.links a {
+    margin-right: 1rem;
+}
+
+.links a.active {
+    font-weight: bold;
+}
+
+#blazor-error-ui {
+    display: none;
+    background: lightyellow;
+    padding: 0.5rem;
+}

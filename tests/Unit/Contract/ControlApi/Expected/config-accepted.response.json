@@ -1,0 +1,33 @@
+{
+  "isAccepted": true,
+  "revision": 8,
+  "validationErrors": [],
+  "bindingReports": [
+    {
+      "observationConfigurationKind": "waitPoint",
+      "revision": 8,
+      "projectStableKey": "src/Shop.Core",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "entryResults": [
+        {
+          "statementId": 2,
+          "expression": null,
+          "status": "bound",
+          "reason": null
+        },
+        {
+          "statementId": 99,
+          "expression": null,
+          "status": "unbound",
+          "reason": "StatementId 99 is outside the instrumentation map (StatementCount=3)"
+        },
+        {
+          "statementId": 1,
+          "expression": null,
+          "status": "invalid",
+          "reason": "duplicate row for StatementId 1 in set \u0027default\u0027"
+        }
+      ]
+    }
+  ]
+}

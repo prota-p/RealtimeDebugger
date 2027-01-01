@@ -1,0 +1,53 @@
+@* One method row. Draws from parameters only. Right-click is the operation menu of the method (no `⋯`, because the row is narrow). *@
+
+<div class="method-row"
+     data-method-index="@Row.MethodIndex"
+     data-op-target="method"
+     @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(Row, args.ClientX, args.ClientY))"
+     data-intensity="@Row.Heat.Intensity"
+     data-hit-ratio="@Row.Heat.HitRatioPercent"
+     data-selected="@Row.IsSelected.ToString().ToLowerInvariant()"
+     data-held-infinite="@(Row.Held.Infinite > 0 ? Row.Held.Infinite : null)"
+     data-held-finite="@(Row.Held.Finite > 0 ? Row.Held.Finite : null)"
+     @onclick="() => OnSelect.InvokeAsync(Row)">
+    <HeatBar Heat="Row.Heat" Title="@HeatTitle" />
+    <Icon Name="IconName.Method" />
+    <span class="method-name" title="@Row.FullName">@Row.Name</span>
+    @if (!Row.Held.IsEmpty)
+    {
+        <HeldMark Count="Row.Held" title="@HeldTitle?.Invoke(Row.Held)" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public MethodRow Row { get; set; } = default!;
+
+    /// <summary>Hover text of the heat bar (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public string? HeatTitle { get; set; }
+
+    /// <summary>Hover text of the held mark (the number of infinite and finite threads in the method. Prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<HeldCount, string>? HeldTitle { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<MethodRow> OnSelect { get; set; }
+
+    /// <summary>Right-click (the operation menu of the method, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<RowMenu> OnMenu { get; set; }
+
+    public readonly record struct RowMenu(MethodRow Row, double ClientX, double ClientY);
+
+    private MethodRow? _rendered;
+    private bool _changed = true;
+
+    protected override void OnParametersSet()
+    {
+        _changed = !Row.Equals(_rendered);
+        _rendered = Row;
+    }
+
+    protected override bool ShouldRender() => _changed;
+}

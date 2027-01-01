@@ -1,0 +1,44 @@
+<Project>
+
+  <!--
+    ============================================================================
+    The check at the exits (publish and pack): instrumented assemblies carry a copy of the source, so they leave only when the build
+    itself was asked for them with RtdbInstrument=true.
+
+    What is checked is the files, not how this build was requested, so an instrumented DLL that came from elsewhere is caught too,
+    and so is a build that does not say it publishes or packs (-t:Publish and -t:Pack), which the marker instruments.
+    The mark of an instrumented assembly is the name of its embedded Map. Resource names are UTF-8 in the metadata, so a text search finds it
+    (the runtime of this package holds the name only as a UTF-16 string).
+    ============================================================================
+  -->
+
+  <PropertyGroup>
+    <!-- InstrumentationMapFile.EmbeddedMapResourceName -->
+    <_RtdbMapName>ProjectInstrumentationMap.json.gz</_RtdbMapName>
+    <!-- _RtdbActive is empty in the outer build of a project with several TargetFrameworks: it does not read decide.targets -->
+    <_RtdbMayLeave Condition="'$(_RtdbExplicit)' == 'true' or ('$(_RtdbActive)' == '' and '$(RtdbInstrument)' == 'true')">true</_RtdbMayLeave>
+  </PropertyGroup>
+
+  <Target Name="RtdbCheckPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_RtdbPublishCandidate Include="@(ResolvedFileToPublish->'%(FullPath)')" Condition="('%(Extension)' == '.dll' or '%(Extension)' == '.exe') and '%(ResolvedFileToPublish.NuGetPackageId)' == '' and '%(ResolvedFileToPublish.FrameworkReferenceName)' == ''" />
+      <_RtdbPublishing Include="@(_RtdbPublishCandidate)" Condition="Exists('%(FullPath)') and $([System.IO.File]::ReadAllText('%(FullPath)').Contains('$(_RtdbMapName)'))" />
+    </ItemGroup>
+    <Error Code="RTDB002" Condition="'@(_RtdbPublishing)' != '' and '$(_RtdbMayLeave)' != 'true'"
+           Text="Publish would include assemblies instrumented by RealtimeDebugger, which carry a copy of the source: @(_RtdbPublishing->'%(Filename)%(Extension)', ', '). Publish without instrumentation (-p:RtdbInstrument=false), or pass -p:RtdbInstrument=true if you mean it." />
+    <Warning Code="RTDB003" Condition="'@(_RtdbPublishing)' != '' and '$(_RtdbMayLeave)' == 'true'"
+             Text="The publish output is instrumented by RealtimeDebugger and carries a copy of the source: @(_RtdbPublishing->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+  <Target Name="RtdbCheckPack" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_RtdbPackCandidate Include="@(_BuildOutputInPackage->'%(FinalOutputPath)');@(_PackageFiles->'%(FullPath)')" />
+      <_RtdbPacking Include="@(_RtdbPackCandidate)" Condition="('%(Extension)' == '.dll' or '%(Extension)' == '.exe') and Exists('%(FullPath)') and $([System.IO.File]::ReadAllText('%(FullPath)').Contains('$(_RtdbMapName)'))" />
+    </ItemGroup>
+    <Error Code="RTDB002" Condition="'@(_RtdbPacking)' != '' and '$(_RtdbMayLeave)' != 'true'"
+           Text="The package would include assemblies instrumented by RealtimeDebugger, which carry a copy of the source: @(_RtdbPacking->'%(Filename)%(Extension)', ', '). Pack without instrumentation (-p:RtdbInstrument=false), or pass -p:RtdbInstrument=true if you mean it." />
+    <Warning Code="RTDB003" Condition="'@(_RtdbPacking)' != '' and '$(_RtdbMayLeave)' == 'true'"
+             Text="The package is instrumented by RealtimeDebugger and carries a copy of the source: @(_RtdbPacking->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+</Project>

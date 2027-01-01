@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Governance tests (rules on the shape of code). Governance holds the detection mechanism, and Policies holds the conventions (rule IDs and targets) -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- The mechanism (Analyzers, Governance) and the conventions (Policies) are projects of their own in the same folder -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Analyzers\**;Governance\**;Policies\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <!-- The Analyzer self-tests compile source snippets -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Governance\RealtimeDebugger.Tests.Architecture.Governance.csproj" />
+    <ProjectReference Include="Policies\RealtimeDebugger.Tests.Architecture.Policies.csproj" />
+    <!-- The Analyzer self-tests attach these to source snippets -->
+    <ProjectReference Include="Analyzers\RealtimeDebugger.Tests.Architecture.Analyzers.csproj" />
+    <!-- The dependency-direction rules read the assemblies -->
+    <ProjectReference Include="..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Protocol\RealtimeDebugger.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+    <ProjectReference Include="..\..\src\Transformation\RealtimeDebugger.Transformation.csproj" />
+    <ProjectReference Include="..\..\src\UI\RealtimeDebugger.UI.csproj" />
+    <!-- Matches the dotnet dev.cs subcommands written in documents against the list of the development entry point -->
+    <ProjectReference Include="..\..\dev\tools\DevCli\DevCli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

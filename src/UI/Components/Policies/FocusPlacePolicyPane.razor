@@ -1,0 +1,60 @@
+@* The invisible pane responsible for the policy of the focused place (ui/focus-place.md「場所の特定」). How to resolve is in FocusPlacePolicy (pure functions); this holds only "when to evaluate and who rewrites the Focus".
+   Does nothing if it cannot be resolved (the Focus waits keeping its place, and is connected here when the project arrives). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject ILogger<FocusPlacePolicyPane> Log
+
+@code {
+    private RenderScheduler _evaluate = default!;
+
+    protected override void OnInitialized()
+    {
+        _evaluate = new RenderScheduler(InvokeAsync, () => FocusPolicyGuard.Run(Focus, FocusPolicyKind.FocusPlace, Log, Apply), Log);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+    }
+
+    public void Dispose()
+    {
+        _evaluate.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    // Projects arrive one by one, so check on any change.
+    private void OnStoreChanged(ObservationChange _) => _evaluate.Request();
+
+    private void OnFocusChanged() => _evaluate.Request();
+
+    private void Apply()
+    {
+        var source = FocusRuns.Of(Store, Focus);
+        if (Focus.RunId is not { } runId || source.FindRun(runId) is not { } run)
+        {
+            return;
+        }
+
+        // If the run changes right after a place is selected, the build is gone from the run before the name is set. The name is looked up from the Map of a run that has the build.
+        var (key, path) = (Focus.ProjectStableKey, Focus.FileRelativePath);
+        if (key is null && path is null && Focus.BuildId is { } buildId && FocusPlacePolicy.NameOf(source, buildId, Focus.FileIndex) is { } name)
+        {
+            (key, path) = name;
+        }
+
+        if (FocusPlacePolicy.Resolve(run, Focus.BuildId, Focus.FileIndex, key, path) is not { } binding)
+        {
+            Focus.NamePlace(key, path);
+            return;
+        }
+
+        if (Focus.BuildId != binding.BuildId)
+        {
+            Log.LogInformation(
+                "Focused place is bound by name to another build: ProjectStableKey={ProjectStableKey}, From={From}, To={To}, FileRelativePath={FileRelativePath}",
+                binding.ProjectStableKey, Focus.BuildId, binding.BuildId, binding.FileRelativePath);
+        }
+
+        Focus.BindPlace(binding.BuildId, binding.FileIndex, binding.ProjectStableKey, binding.FileRelativePath);
+    }
+}

@@ -1,0 +1,52 @@
+{
+  "name": "注文の流れ",
+  "note": "Submit から決済まで",
+  "rows": [
+    {
+      "project": "src/Shop.Web",
+      "statementId": 12,
+      "trace": {
+        "expressions": [
+          {
+            "expression": "order.Total"
+          },
+          {
+            "expression": "order.Lines",
+            "extent": {
+              "depth": 1,
+              "elements": 10,
+              "chars": 4000
+            },
+            "steps": 20000
+          }
+        ]
+      },
+      "note": "合計の確定",
+      "anchor": {
+        "file": "Pages\\Checkout.razor.cs",
+        "method": "Shop.Web.Pages.Checkout.Submit()",
+        "text": "var total =\n    order.Total;",
+        "occurrence": 0
+      }
+    },
+    {
+      "project": "src/Shop.Web",
+      "statementId": 14,
+      "wait": {
+        "ms": "infinite"
+      },
+      "note": "決済の直前で止める"
+    },
+    {
+      "project": "src/Shop.Core",
+      "statementId": 20,
+      "trace": {
+        "enabled": false,
+        "locals": false
+      },
+      "wait": {
+        "ms": 250
+      }
+    }
+  ]
+}

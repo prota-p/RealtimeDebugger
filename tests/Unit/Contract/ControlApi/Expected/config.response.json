@@ -1,0 +1,178 @@
+{
+  "revision": 7,
+  "currentSet": "default",
+  "sets": {
+    "default": {
+      "name": "default",
+      "note": null,
+      "rows": [
+        {
+          "project": "src/Shop.Core",
+          "statementId": 0,
+          "trace": {
+            "enabled": true,
+            "expressions": [
+              {
+                "expression": "order.Lines[0].Sku",
+                "extent": null,
+                "steps": null
+              }
+            ],
+            "locals": null
+          },
+          "wait": null,
+          "note": "\u5408\u8A08\u306E\u78BA\u5B9A",
+          "anchor": {
+            "file": "Orders/Checkout.cs",
+            "method": "Shop.Core.Checkout.Submit(Order)",
+            "text": "var order = Load(id);",
+            "occurrence": 0
+          }
+        },
+        {
+          "project": "src/Shop.Core",
+          "statementId": 2,
+          "trace": null,
+          "wait": {
+            "ms": "infinite"
+          },
+          "note": null,
+          "anchor": {
+            "file": "Orders/Checkout.cs",
+            "method": "Shop.Core.Checkout.Submit(Order)",
+            "text": "Pay(order);",
+            "occurrence": 0
+          }
+        },
+        {
+          "project": "src/Shop.Core",
+          "statementId": 1,
+          "trace": {
+            "enabled": false,
+            "expressions": null,
+            "locals": null
+          },
+          "wait": {
+            "ms": 250
+          },
+          "note": null,
+          "anchor": {
+            "file": "Orders/Checkout.cs",
+            "method": "Shop.Core.Checkout.Submit(Order)",
+            "text": "Render(order);",
+            "occurrence": 0
+          }
+        }
+      ]
+    },
+    "ai-probe": {
+      "name": "AI \u306E\u8ABF\u3079",
+      "note": "\u6C7A\u6E08\u306E\u9045\u308C\u3092\u8ABF\u3079\u308B",
+      "rows": [
+        {
+          "project": "src/Shop.Core",
+          "statementId": 0,
+          "trace": {
+            "enabled": true,
+            "expressions": [
+              {
+                "expression": "order.Total",
+                "extent": null,
+                "steps": null
+              },
+              {
+                "expression": "order.Lines",
+                "extent": {
+                  "depth": 1,
+                  "elements": 10,
+                  "chars": 4000
+                },
+                "steps": 20000
+              }
+            ],
+            "locals": null
+          },
+          "wait": null,
+          "note": null,
+          "anchor": {
+            "file": "Orders/Checkout.cs",
+            "method": "Shop.Core.Checkout.Submit(Order)",
+            "text": "var order = Load(id);",
+            "occurrence": 0
+          }
+        }
+      ]
+    }
+  },
+  "screenshots": {
+    "src/Shop.Core": {
+      "target": "window",
+      "window": {
+        "titleContains": "Shop - Edge",
+        "processName": "msedge"
+      },
+      "note": null,
+      "longEdge": null
+    }
+  },
+  "bindingReports": [
+    {
+      "observationConfigurationKind": "waitPoint",
+      "revision": 7,
+      "projectStableKey": "src/Shop.Core",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "entryResults": [
+        {
+          "statementId": 2,
+          "expression": null,
+          "status": "bound",
+          "reason": null
+        },
+        {
+          "statementId": 99,
+          "expression": null,
+          "status": "unbound",
+          "reason": "StatementId 99 is outside the instrumentation map (StatementCount=3)"
+        },
+        {
+          "statementId": 1,
+          "expression": null,
+          "status": "invalid",
+          "reason": "duplicate row for StatementId 1 in set \u0027default\u0027"
+        }
+      ]
+    }
+  ],
+  "appliedReports": [
+    {
+      "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "projectStableKey": "src/Shop.Core",
+      "revision": 7,
+      "appliedTickSeq": 1024,
+      "watchExpressionResults": [
+        {
+          "statementId": 0,
+          "expression": "order.Lines[0].Sku",
+          "status": "accepted",
+          "errorSummary": ""
+        },
+        {
+          "statementId": 0,
+          "expression": "order.(",
+          "status": "parseError",
+          "errorSummary": "Unexpected token \u0027(\u0027."
+        }
+      ]
+    }
+  ],
+  "persistence": {
+    "directoryPath": "C:/work/.rtd/config/observation/sets",
+    "lastFailure": {
+      "kind": "save",
+      "message": "The disk is full.",
+      "occurredAt": "2026-09-28T12:00:01.2345678+09:00"
+    },
+    "isEnabled": true
+  }
+}

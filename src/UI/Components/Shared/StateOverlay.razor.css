@@ -1,0 +1,67 @@
+/* Positioning reference of the overlay. The mark inside decides the size (a box of the mark size when no mark is given). */
+.state-overlay {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+}
+
+.state-overlay-mark {
+    display: inline-flex;
+}
+
+/* Dimmed is told by strength (value recording off is a hollow shape, so the two are read separately even when combined). */
+.state-overlay[data-mark-dim="true"] > .state-overlay-mark {
+    opacity: 0.5;
+}
+
+/* While waiting, the mark recedes after the same 0.3 seconds at which the spinning mark appears, so that the spinning mark is read (no flicker for replies / reports that arrive at once). */
+.state-overlay[data-mark-overlay="waiting"] > .state-overlay-mark {
+    animation: state-overlay-wait 0s linear 0.3s forwards;
+}
+
+@keyframes state-overlay-wait {
+    to {
+        opacity: 0.35;
+    }
+}
+
+/* `!` is at the bottom right of the mark. It sticks out of the mark by its glyph shape (a width that does not touch the next slot in the gutter). Outlined in the background color to be readable over a background. */
+.state-overlay-problem {
+    position: absolute;
+    right: -4px;
+    bottom: -2px;
+    display: inline-flex;
+    width: 10px;
+    height: 10px;
+    color: var(--warning);
+    font-size: 10px;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.state-overlay-problem ::deep .icon {
+    vertical-align: top;
+    stroke: var(--bg);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
+}
+
+/* When no mark is given, only `!` is put in the place of the mark (at the mark size). It overlays nothing, so no outline is needed. */
+.state-overlay-alone {
+    width: var(--mark-size);
+    height: var(--mark-size);
+}
+
+.state-overlay-alone > .state-overlay-problem {
+    position: static;
+    width: var(--mark-size);
+    height: var(--mark-size);
+    font-size: var(--mark-size);
+}
+
+.state-overlay-alone > .state-overlay-problem ::deep .icon {
+    stroke: none;
+}

@@ -1,0 +1,25 @@
+/* Content of the view options popover: one tier per option (name + switch), stacked vertically. */
+
+.view-options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.view-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.view-option-name {
+    min-width: 88px;
+    color: var(--fg-muted);
+}
+
+.view-option-columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    max-width: 320px;
+}

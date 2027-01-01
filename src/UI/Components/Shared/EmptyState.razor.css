@@ -1,0 +1,8 @@
+.empty-state {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-3);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+}

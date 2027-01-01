@@ -1,0 +1,178 @@
+@using RealtimeDebugger.Observation.Public.Recording
+@* The row of one Recording. Draws from parameters only, and knows neither the store nor the Focus. Clicking the row enters it (the parent loads it behind the scenes); close is at the right end. Meaning goes in data-*, and the parent passes texts from IUiText.
+   A row that cannot be opened is not clickable (one still being written can be opened once writing finishes). *@
+
+<div class="recording-row"
+     data-recording-row
+     data-recording-id="@Row.RecordingId"
+     data-opened="@(Row.IsOpened ? "true" : "false")"
+     data-viewing="@(Row.IsViewing ? "true" : null)"
+     data-pending="@(IsPending ? "true" : null)"
+     data-recording-unreadable="@(Row.Unreadable is { } unreadable and not UnreadableRecordingReason.Writing ? DataValue.Of(unreadable) : null)"
+     data-recording-writing="@(Row.Unreadable == UnreadableRecordingReason.Writing ? "true" : null)"
+     data-recording-incomplete="@(Row.HasMissingProjects ? "true" : null)"
+     role="@(CanEnter ? "button" : null)"
+     tabindex="@(CanEnter ? "0" : null)"
+     title="@(CanEnter ? EnterTooltip : null)"
+     @onclick="EnterAsync"
+     @onkeydown="OnKeyDown">
+    @* Choosing for deletion. A click here does not enter the row. One that cannot be deleted (loaded here, or being written) says why on hover. *@
+    <span class="recording-select" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+        <input type="checkbox"
+               class="recording-checkbox"
+               data-recording-select="@(IsSelected ? "true" : "false")"
+               checked="@IsSelected"
+               disabled="@(!Row.CanDelete || IsSelectionLocked)"
+               aria-label="@SelectLabel"
+               title="@(Row.CanDelete ? SelectLabel : CannotDeleteTooltip?.Invoke(Row))"
+               @onchange="() => OnToggleSelect.InvokeAsync(Row)" />
+    </span>
+    @* For a Recording whose table of contents is unreadable, the freeze time is unknown, so the name is shown (it must not claim a time). The mark for waiting for a reply is at the left end of the row. *@
+    <span class="recording-cell recording-time">@if (IsPending)
+        {
+            <PendingMark />
+        }@(Row.FrozenAt is { } frozenAt && FrozenAtText is { } format ? format(frozenAt) : Row.RecordingId)@if (Row.IsNew)
+        {
+            <span class="recording-new"><Badge Kind="BadgeKind.New" data-recording-new="true" title="@NewTooltip">@NewLabel</Badge></span>
+        }</span>
+    @* The first and the last screen, so that the row tells which Recording it is without opening it. A Recording with images that are not read yet shows only the camera. The cell keeps its width so that the columns line up. *@
+    <span class="recording-preview" data-recording-screenshots="@(Row.HasScreenshots ? "true" : null)" data-recording-preview="@(Row.Preview is null ? null : "shown")">
+        @if (Row.Preview is { } preview)
+        {
+            <img class="recording-preview-image" data-preview="first" src="@preview.First" alt="@PreviewFirstLabel" title="@PreviewFirstLabel" />
+            @if (preview.Last is { } last)
+            {
+                <img class="recording-preview-image" data-preview="last" src="@last" alt="@PreviewLastLabel" title="@PreviewLastLabel" />
+            }
+            @if (preview.OtherRuns > 0)
+            {
+                <span class="recording-preview-more" data-preview-other-runs="@preview.OtherRuns" title="@PreviewOtherRunsText?.Invoke(preview.OtherRuns)">+@preview.OtherRuns</span>
+            }
+        }
+        else if (Row.HasScreenshots)
+        {
+            <Icon Name="IconName.Camera" Label="@HasScreenshotsLabel" />
+        }
+    </span>
+    @* All projects Freeze did not include are in the title (also empty ones). The mark is added only when something was left out as a loss (empty only means the window had no records). *@
+    <span class="recording-cell recording-runs" title="@(Row.NotFrozen is { Count: > 0 } notFrozen ? NotFrozenTitle?.Invoke(notFrozen) : null)">
+        @if (Row.HasMissingProjects)
+        {
+            <StateOverlay data-recording-badge="incomplete" />
+        }
+        @foreach (var run in Row.Runs)
+        {
+            <span class="recording-run" data-run-id="@run.RunId" data-tick-count="@run.TickCount" data-duration-seconds="@(run.Duration is { } duration ? (long)duration.TotalSeconds : null)" title="@RunTicksText?.Invoke(run.TickCount)">@RunSummary?.Invoke(run.Label, run.Duration, run.TickCount)</span>
+        }
+    </span>
+    <span class="recording-cell recording-note" title="@Row.Note">@(Row.Unreadable is { } reason ? UnreadableText?.Invoke(reason) : Row.Note)</span>
+    <span class="recording-actions">
+        @* Close (unload) is a rare operation, so it is at the right end. It does not delete. *@
+        @if (Row.IsOpened)
+        {
+            <ToolButton data-recording-action="close" title="@CloseTooltip" Pending="IsPending" disabled="@IsPending" StopPropagation="true" OnClick="() => OnClose.InvokeAsync(Row)">@CloseLabel</ToolButton>
+        }
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public RecordingRow Row { get; set; } = default!;
+
+    [Parameter]
+    public string? NewLabel { get; set; }
+
+    [Parameter]
+    public string? NewTooltip { get; set; }
+
+    /// <summary>Chosen for deletion (local state of the pane).</summary>
+    [Parameter]
+    public bool IsSelected { get; set; }
+
+    /// <summary>The choice cannot be changed now (a deletion is in progress).</summary>
+    [Parameter]
+    public bool IsSelectionLocked { get; set; }
+
+    [Parameter]
+    public string? SelectLabel { get; set; }
+
+    /// <summary>Why this row cannot be chosen for deletion.</summary>
+    [Parameter]
+    public Func<RecordingRow, string>? CannotDeleteTooltip { get; set; }
+
+    [Parameter]
+    public EventCallback<RecordingRow> OnToggleSelect { get; set; }
+
+    /// <summary>A request to open is in progress on this row (local state of the pane).</summary>
+    [Parameter]
+    public bool IsPending { get; set; }
+
+    /// <summary>Text of the freeze time (the same text as the toolbar segment. The parent decides whether it is today).</summary>
+    [Parameter]
+    public Func<DateTimeOffset, string>? FrozenAtText { get; set; }
+
+    [Parameter]
+    public string? EnterTooltip { get; set; }
+
+    [Parameter]
+    public string? CloseLabel { get; set; }
+
+    [Parameter]
+    public string? CloseTooltip { get; set; }
+
+    /// <summary>Text for one run (display name and length. Prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<string, TimeSpan?, ulong, string>? RunSummary { get; set; }
+
+    [Parameter]
+    public Func<ulong, string>? RunTicksText { get; set; }
+
+    [Parameter]
+    public string? PreviewFirstLabel { get; set; }
+
+    [Parameter]
+    public string? PreviewLastLabel { get; set; }
+
+    [Parameter]
+    public string? HasScreenshotsLabel { get; set; }
+
+    [Parameter]
+    public Func<int, string>? PreviewOtherRunsText { get; set; }
+
+    /// <summary>Text of the reason for a Recording whose table of contents is unreadable.</summary>
+    [Parameter]
+    public Func<UnreadableRecordingReason, string>? UnreadableText { get; set; }
+
+    /// <summary>Text listing the projects Freeze did not include (run, name, reason).</summary>
+    [Parameter]
+    public Func<IReadOnlyList<RecordingNotFrozenRow>, string>? NotFrozenTitle { get; set; }
+
+    /// <summary>The row was clicked (loads and enters if not loaded, enters directly if already loaded. The parent decides which).</summary>
+    [Parameter]
+    public EventCallback<RecordingRow> OnEnter { get; set; }
+
+    [Parameter]
+    public EventCallback<RecordingRow> OnClose { get; set; }
+
+    private RecordingRow? _rendered;
+    private bool _renderedPending;
+    private (bool Selected, bool Locked) _renderedSelection;
+    private bool _changed = true;
+
+    private bool CanEnter => Row.Unreadable is null && !IsPending;
+
+    private Task EnterAsync() => CanEnter ? OnEnter.InvokeAsync(Row) : Task.CompletedTask;
+
+    private Task OnKeyDown(KeyboardEventArgs args) => args.Key is "Enter" or " " ? EnterAsync() : Task.CompletedTask;
+
+    // The parent re-renders whenever facts change, but if the inputs of this row are equal by value, no DOM diff is taken.
+    protected override void OnParametersSet()
+    {
+        _changed = !Row.Equals(_rendered) || IsPending != _renderedPending || (IsSelected, IsSelectionLocked) != _renderedSelection;
+        _renderedSelection = (IsSelected, IsSelectionLocked);
+        _rendered = Row;
+        _renderedPending = IsPending;
+    }
+
+    protected override bool ShouldRender() => _changed;
+}

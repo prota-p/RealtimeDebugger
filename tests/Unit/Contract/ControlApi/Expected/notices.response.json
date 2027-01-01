@@ -1,0 +1,43 @@
+{
+  "notices": [
+    {
+      "sequence": 1,
+      "at": "2026-09-28T12:00:01.2345678+09:00",
+      "kind": "observationConfigurationRejected",
+      "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "projectStableKey": "src/Shop.Core",
+      "statementId": 1,
+      "entryId": "default",
+      "recordingId": null,
+      "revision": 7,
+      "detail": "InvalidWait at sets[\u0027default\u0027].rows[\u0027src/Shop.Core\u0027, 1]"
+    },
+    {
+      "sequence": 2,
+      "at": "2026-09-28T12:00:01.2345678+09:00",
+      "kind": "registrationRejected",
+      "runId": null,
+      "buildId": null,
+      "projectStableKey": null,
+      "statementId": null,
+      "entryId": null,
+      "recordingId": null,
+      "revision": null,
+      "detail": "Process registration RunId must not be empty."
+    },
+    {
+      "sequence": 3,
+      "at": "2026-09-28T12:00:01.2345678+09:00",
+      "kind": "observationNotRecorded",
+      "runId": null,
+      "buildId": null,
+      "projectStableKey": null,
+      "statementId": null,
+      "entryId": null,
+      "recordingId": null,
+      "revision": null,
+      "detail": "Observation ticks from a connection without process registration are not recorded."
+    }
+  ]
+}

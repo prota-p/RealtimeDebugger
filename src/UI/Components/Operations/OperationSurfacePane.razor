@@ -1,0 +1,378 @@
+@* The surface for operation popovers (one per window. 「操作は対象が持つ」 in coding-standards-ui.md「狭い画面の決まり」). Whichever pane asks, the same popover is shown here.
+   Popovers without a backdrop (closed by clicking outside or Esc) are the operation menu, the input for adding / editing, choosing expressions, wait length, and confirmation. Dialogs with a backdrop are the one for choosing the `Screenshot` target and the one for viewing the full text of a value.
+   ObjectOperations owns both the items and execution; this only draws and reports clicks. Failed requests are told by the notice bar of the pane that asked. *@
+@implements IDisposable
+@inject ObjectOperations Operations
+@inject IUiText UiText
+@inject IObservationState Store
+@using RealtimeDebugger.Observation.Domain.Models.Screenshots
+@using RealtimeDebugger.Observation.Domain.Models.ObservationConfiguration
+@using System.Globalization
+
+@switch (Operations.Surface)
+{
+    case MenuSurface menu:
+        @* With 2 or more sections, a heading (target mark + name) is put at the head of each section and a line is drawn between sections.
+           With 1 section, no heading is shown and lines are drawn between groups (go → place / add → edit → on / off → copy → remove). *@
+        var headed = menu.Sections.Count > 1;
+        <Popover Label="@UiText.OperationMenuLabel" X="menu.X" Y="menu.Y" data-operation-menu OnDismiss="Operations.Close">
+            <div class="operation-menu" role="menu">
+                @for (var s = 0; s < menu.Sections.Count; s++)
+                {
+                    var section = menu.Sections[s];
+                    @if (s > 0)
+                    {
+                        <div class="operation-separator" role="separator"></div>
+                    }
+                    <div class="operation-section" role="group" data-operation-section="@SectionName(section.Target)">
+                        @if (headed && section.Headed)
+                        {
+                            <div class="operation-heading" data-operation-section-heading>@Heading(section.Target)</div>
+                        }
+                        @for (var i = 0; i < section.Items.Count; i++)
+                        {
+                            var item = section.Items[i];
+                            @if (!headed && i > 0 && section.Items[i - 1].Group != item.Group)
+                            {
+                                <div class="operation-separator" role="separator"></div>
+                            }
+                            <MenuItem data-operation="@DataValue.Of(item.Kind)"
+                                      data-operation-group="@DataValue.Of(item.Group)"
+                                      Danger="item.IsDanger"
+                                      OnClick="() => Operations.RunAsync(section.Target, item.Kind, menu.Origin, menu.X, menu.Y)">@UiText.OperationLabel(item.Kind)</MenuItem>
+                        }
+                    </div>
+                }
+            </div>
+        </Popover>
+        break;
+
+    case TextSurface input:
+        <Popover Label="@UiText.OperationLabel(input.Kind)" X="input.X" Y="input.Y" FocusCard="false" data-operation-input="@DataValue.Of(input.Kind)" OnDismiss="Operations.Close">
+            <TextInput @ref="_input"
+                       data-operation-text
+                       size="36"
+                       placeholder="@Placeholder(input.Kind)"
+                       Value="@_draft"
+                       ValueChanged="draft => _draft = draft ?? string.Empty"
+                       OnKeyDown="TextKeyDownAsync" />
+        </Popover>
+        break;
+
+    case ExtentSurface extent:
+        @* The extent popover: 3 inputs (empty = default. The default number is shown faintly). Enter applies all 3 together to the current set, and it stays open. The current extent is read from the row of the current set.
+           Opens one row below the clicked point, so that the row being edited stays visible. *@
+        <Popover Label="@UiText.OperationLabel(OperationKind.ExpressionExtent)" X="extent.X" Y="@(extent.Y + RowHeight.Px)" FocusCard="false" data-extent-popover OnDismiss="Operations.Close">
+            <div class="extent-popover">
+                <div class="operation-heading-content" data-extent-heading><ObservationMark Kind="ObservationMarkKind.Expression" /><span class="watch-name">@extent.Expression</span></div>
+                <label class="extent-field">
+                    <span class="extent-label">@UiText.ExtentElementsLabel</span>
+                    <TextInput @ref="_input" data-extent-field="elements" size="6" placeholder="@WatchExpression.DefaultElements.ToString(CultureInfo.InvariantCulture)" title="@UiText.ExtentElementsTooltip"
+                               aria-invalid="@(_extentDraft.IsElementsValid ? "false" : "true")"
+                               Value="@_extentDraft.Elements" ValueChanged="draft => _extentDraft = _extentDraft with { Elements = draft ?? string.Empty }" OnKeyDown="ExtentKeyDownAsync" />
+                </label>
+                <label class="extent-field">
+                    <span class="extent-label">@UiText.ExtentDepthLabel</span>
+                    <TextInput data-extent-field="depth" size="6" placeholder="@WatchExpression.DefaultDepth.ToString(CultureInfo.InvariantCulture)" title="@UiText.ExtentDepthTooltip"
+                               aria-invalid="@(_extentDraft.IsDepthValid ? "false" : "true")"
+                               Value="@_extentDraft.Depth" ValueChanged="draft => _extentDraft = _extentDraft with { Depth = draft ?? string.Empty }" OnKeyDown="ExtentKeyDownAsync" />
+                </label>
+                <label class="extent-field">
+                    <span class="extent-label">@UiText.ExtentCharsLabel</span>
+                    <TextInput data-extent-field="chars" size="6" placeholder="@WatchExpression.DefaultChars.ToString(CultureInfo.InvariantCulture)" title="@UiText.ExtentCharsTooltip"
+                               aria-invalid="@(_extentDraft.IsCharsValid ? "false" : "true")"
+                               Value="@_extentDraft.Chars" ValueChanged="draft => _extentDraft = _extentDraft with { Chars = draft ?? string.Empty }" OnKeyDown="ExtentKeyDownAsync" />
+                </label>
+                <div class="extent-actions">
+                    <span class="extent-hint">@UiText.ExtentApplyHint</span>
+                    <ToolButton data-extent-summary-only title="@UiText.ExtentSummaryOnlyTooltip" OnClick="SummaryOnlyAsync">@UiText.ExtentSummaryOnly</ToolButton>
+                </div>
+            </div>
+        </Popover>
+        break;
+
+    case WaitSurface wait:
+        <Popover Label="@UiText.WaitLengthLabel" X="wait.X" Y="wait.Y" FocusCard="false" data-operation-wait OnDismiss="Operations.Close">
+            <ToolButton data-wait-choice="infinite" title="@UiText.WaitInfiniteTooltip" OnClick="() => Operations.ApplyWaitAsync(Timeout.InfiniteTimeSpan)">∞</ToolButton>
+            <TextInput @ref="_input"
+                       data-wait-ms
+                       size="8"
+                       placeholder="ms"
+                       title="@UiText.WaitMillisecondsTooltip"
+                       Value="@_draft"
+                       ValueChanged="draft => _draft = draft ?? string.Empty"
+                       OnKeyDown="WaitKeyDownAsync" />
+            <span class="operation-unit">ms</span>
+        </Popover>
+        break;
+
+    case WatchSurface watch:
+        @* The popover for choosing expressions: checks on the names of Locals → expressions that are not a single variable (remove only) → input for typing an expression. The checks and the expressions are read from the row of the current set on every render (the result of a click is visible after the fact comes back around). *@
+        var watchRow = Operations.RowOf(ObjectOperations.StatementOf(watch.Target));
+        var expressions = watchRow?.Expressions ?? [];
+        <Popover Label="@UiText.WatchPopoverLabel" X="watch.X" Y="watch.Y" FocusCard="false" data-watch-popover OnDismiss="Operations.Close">
+            <div class="watch-popover">
+                @* The heading has the same form as the section headings of the operation menu (target mark + name). *@
+                <div class="operation-heading-content" data-watch-heading><ObservationMark Kind="ObservationMarkKind.Expression" /><span>@UiText.WatchPopoverLabel</span></div>
+                @foreach (var local in watch.Locals)
+                {
+                    var selected = expressions.Contains(local, StringComparer.Ordinal);
+                    <MenuItem role="menuitemcheckbox"
+                              aria-checked="@(selected ? "true" : "false")"
+                              data-watch-local="@local"
+                              data-selected="@(selected ? "true" : "false")"
+                              OnClick="() => Operations.SetWatchLocalAsync(local, !selected)"><span class="watch-check" aria-hidden="true">@(selected ? "✓" : null)</span><span class="watch-name">@local</span>@ExtentMark(watchRow, local)</MenuItem>
+                }
+                @foreach (var expression in expressions)
+                {
+                    @if (!watch.Locals.Contains(expression, StringComparer.Ordinal))
+                    {
+                        <div class="watch-expression" data-watch-expression="@expression">
+                            <span class="watch-name">@expression</span>
+                            @ExtentMark(watchRow, expression)
+                            <IconButton Size="IconButtonSize.Row"
+                                        data-watch-remove
+                                        title="@UiText.WatchRemoveExpressionTooltip"
+                                        OnClick="() => Operations.RemoveWatchExpressionAsync(expression)">
+                                <Icon Name="IconName.Close" Label="@UiText.WatchRemoveExpressionTooltip" />
+                            </IconButton>
+                        </div>
+                    }
+                }
+                <TextInput @ref="_input"
+                           data-watch-input
+                           size="28"
+                           placeholder="@UiText.OperationExpressionPlaceholder"
+                           Value="@_draft"
+                           ValueChanged="draft => _draft = draft ?? string.Empty"
+                           OnKeyDown="WatchKeyDownAsync" />
+            </div>
+        </Popover>
+        break;
+
+    case ConfirmSurface confirm:
+        <Popover Label="@UiText.OperationLabel(confirm.Kind)" X="confirm.X" Y="confirm.Y" data-operation-confirm="@DataValue.Of(confirm.Kind)" OnDismiss="Operations.Close">
+            <span class="operation-message">@ConfirmText(confirm)</span>
+            <ToolButton data-operation-confirm-choice="remove" Danger="true" OnClick="Operations.ConfirmAsync">@UiText.ObservationConfigurationRemove</ToolButton>
+        </Popover>
+        break;
+
+    case ScreenshotSurface screenshot:
+        @* Recreated each time it opens (the dialog starts its candidate from the target at the time of opening). *@
+        <ScreenshotDialog @key="screenshot"
+                          Heading="@UiText.ScreenshotDialogHeading(screenshot.Screenshot.ProjectStableKey)"
+                          Target="@(screenshot.Existing?.Target ?? ScreenshotTargetKind.Process)"
+                          TitleContains="@screenshot.Existing?.Window?.TitleContains"
+                          ProcessName="@screenshot.Existing?.Window?.ProcessName"
+                          Windows="screenshot.Windows"
+                          Texts="_screenshotTexts"
+                          Preview="Operations.PreviewScreenshotAsync"
+                          OnApply="Operations.ApplyScreenshotAsync"
+                          OnRemove="Operations.ApplyNoScreenshotAsync"
+                          OnDismiss="Operations.Close" />
+        break;
+
+    case TextViewSurface textView:
+        var view = textView.View;
+        <ValueTextDialog Title="@UiText.TextViewTitle"
+                         Expression="@(textView.Value.Expression ?? string.Empty)"
+                         Text="@view.Text"
+                         LengthText="@UiText.TextViewLength(view.Text.Length, view.Total, view.IsCut)"
+                         IsCut="view.IsCut"
+                         IsReading="view.IsReading"
+                         ReadingText="@UiText.TextViewReading"
+                         ReadAtText="@(view.ReadAt is { } readAt ? UiText.ClockTime(readAt) : null)"
+                         ReadAtTooltip="@(view.ReadAt is { } at ? UiText.InspectEvaluatedAt(at) : null)"
+                         Note="@NoteText(view.Note)"
+                         CloseLabel="@UiText.TextViewClose"
+                         OnDismiss="Operations.Close" />
+        break;
+}
+
+@code {
+    // The drawing side makes the confirmation sentence from the kind and count (Object Operations have no texts).
+    private string ConfirmText(ConfirmSurface confirm) => confirm.Kind switch
+    {
+        OperationKind.DeleteSet => UiText.SetRemoveConfirm(confirm.Name ?? string.Empty, confirm.Count),
+        OperationKind.RemoveAllFromStatement => UiText.RemoveAllFromStatementConfirm(confirm.Count),
+        _ => UiText.RemoveTracepointConfirm(confirm.Count),
+    };
+
+    private string? NoteText(ValueTextNote? note) => note switch
+    {
+        ValueTextCannotRead => UiText.TextViewCannotRead,
+        ValueTextReadProblem problem => problem.Text,
+        ValueTextReadThrew threw => UiText.InspectStatus(RealtimeDebugger.Observation.Public.Inspect.InspectResponseStatus.Error, threw.Message, null),
+        _ => null,
+    };
+
+    // The mark of an expression with an extent written (same as the expression rows of Values). Not shown if the extent is the default.
+    private RenderFragment? ExtentMark(ObservationSetRow? row, string expression) =>
+        row?.Trace?.WatchExpressions.FirstOrDefault(watchExpression => watchExpression.Expression == expression) is { HasDefaultExtent: false } extended
+            ? @<span class="watch-extent" data-extent title="@UiText.WatchExpressionExtentTooltip(extended)"><Icon Name="IconName.Layers" Label="@UiText.WatchExpressionExtentTooltip(extended)" /></span>
+            : null;
+
+    private ScreenshotDialogTexts _screenshotTexts = default!;
+    private TextInput? _input;
+    private string _draft = string.Empty;
+    private WatchExpressionExtentDraft _extentDraft = WatchExpressionExtentDraft.Empty;
+
+    // The extent last read into the inputs of the extent popover (the expression in the current set). The inputs are reread only when this changes.
+    private WatchExpression? _extentLoaded;
+    private OperationSurface? _shown;
+    private bool _focusInput;
+
+    protected override void OnInitialized()
+    {
+        _screenshotTexts = new ScreenshotDialogTexts(
+            UiText.ScreenshotDialogTitle,
+            UiText.ScreenshotKindDescription,
+            UiText.ScreenshotWindowPlaceholder,
+            UiText.ScreenshotWindowTooltip,
+            UiText.ScreenshotProcessNote,
+            UiText.ScreenshotNoWindows,
+            UiText.ScreenshotCurrentWindowTooltip,
+            UiText.ScreenshotPickWindow,
+            UiText.ScreenshotPreviewNoProcess,
+            UiText.ScreenshotPreviewStatus,
+            UiText.ScreenshotUseLabel,
+            UiText.ScreenshotUseTooltip,
+            UiText.ScreenshotNoneDescription,
+            UiText.ScreenshotNonePreview,
+            UiText.ScreenshotNoneUseTooltip);
+        Operations.Changed += OnChanged;
+        Store.Changed += OnStoreChanged;
+    }
+
+    public void Dispose()
+    {
+        Operations.Changed -= OnChanged;
+        Store.Changed -= OnStoreChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        // On changing to a popover with an input, put in the initial text and make it ready for typing at once.
+        if (!ReferenceEquals(_shown, Operations.Surface))
+        {
+            _shown = Operations.Surface;
+            _draft = _shown switch
+            {
+                TextSurface input => input.Initial,
+                WaitSurface wait => wait.Initial,
+                _ => string.Empty,
+            };
+            _extentLoaded = _shown is ExtentSurface extent ? Operations.WatchExpressionOf(extent.Target, extent.Expression) : null;
+            _extentDraft = WatchExpressionExtentDraft.Of(_extentLoaded);
+            _focusInput = _shown is TextSurface or WaitSurface or WatchSurface or ExtentSurface;
+        }
+
+        StateHasChanged();
+    });
+
+    // The popover for choosing expressions and the extent popover draw the row of the current set, so they re-render when the configuration changes (for the others, the content at opening is enough). Comes from the observation thread, so it is coalesced.
+    // The extent popover rereads into the inputs only when the extent of its expression changes (what was applied came back, or it was changed elsewhere) (the accepted form = a number equal to the default is empty).
+    // Configuration changes also arrive for other reasons (Applied Reports etc.), so text being typed is not erased.
+    private void OnStoreChanged(ObservationChange change)
+    {
+        if (change.Kind != ObservationChangeKind.ObservationConfigurationChanged || Operations.Surface is not (WatchSurface or ExtentSurface))
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (Operations.Surface is ExtentSurface extent && Operations.WatchExpressionOf(extent.Target, extent.Expression) is var current && current != _extentLoaded)
+            {
+                _extentLoaded = current;
+                _extentDraft = WatchExpressionExtentDraft.Of(current);
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    // Enter applies the 3 inputs together. If an input is unreadable, nothing is applied and the text stays (with a red frame).
+    private Task ExtentKeyDownAsync(KeyboardEventArgs args) => args.Key == "Enter" ? Operations.ApplyExtentAsync(_extentDraft) : Task.CompletedTask;
+
+    private Task SummaryOnlyAsync()
+    {
+        _extentDraft = WatchExpressionExtentDraft.Empty;
+        return Operations.ApplyExtentAsync(_extentDraft);
+    }
+
+    // Enter adds it, empties the input and stays open (typing can continue).
+    private Task WatchKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Enter")
+        {
+            return Task.CompletedTask;
+        }
+
+        var draft = _draft;
+        _draft = string.Empty;
+        return Operations.AddWatchExpressionAsync(draft);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInput && _input is not null)
+        {
+            _focusInput = false;
+            await _input.FocusAsync();
+        }
+    }
+
+    // The kind of target of a section (for reading).
+    private static string SectionName(OperationTarget target) => target switch
+    {
+        TracepointOperationTarget => "tracepoint",
+        WaitpointOperationTarget => "waitpoint",
+        NoteOperationTarget => "note",
+        ExpressionOperationTarget => "expression",
+        ObservationSetOperationTarget => "set",
+        ScreenshotOperationTarget => "screenshot",
+        ProjectPlaceOperationTarget => "project",
+        FilePlaceOperationTarget => "file",
+        MethodPlaceOperationTarget => "method",
+        ValueOperationTarget => "value",
+        EventOperationTarget { Kind: EventOperationKind.Wait } => "wait",
+        EventOperationTarget => "hit",
+        _ => "statement",
+    };
+
+    private string? Placeholder(OperationKind kind) => kind switch
+    {
+        OperationKind.EditExpression => UiText.OperationExpressionPlaceholder,
+        OperationKind.EditSetNote => UiText.SetNotePlaceholder,
+        OperationKind.RenameSet => null,
+        _ => UiText.RowNotePlaceholder,
+    };
+
+    // Section heading: the same mark as elsewhere on the screen + name. A statement with a location is "file name:line" (same as tier 1 of observation set rows).
+    private RenderFragment Heading(OperationTarget target) => target switch
+    {
+        StatementOperationTarget { Place: { } place } => @<span class="operation-heading-content"><Icon Name="IconName.Statement" /><span>@($"{FileName(place.File)}:{place.Line}")</span></span>,
+        StatementOperationTarget => @<span class="operation-heading-content"><Icon Name="IconName.Statement" /><span>@UiText.OperationTargetName(target)</span></span>,
+        TracepointOperationTarget => @<span class="operation-heading-content"><ObservationMark Kind="ObservationMarkKind.Trace" State="TraceState(target)" /><span>@UiText.OperationTargetName(target)</span></span>,
+        WaitpointOperationTarget => @<span class="operation-heading-content"><ObservationMark Kind="ObservationMark.WaitKindOf(Operations.RowOf(ObjectOperations.StatementOf(target))?.Wait)" /><span>@UiText.OperationTargetName(target)</span></span>,
+        NoteOperationTarget => @<span class="operation-heading-content"><Icon Name="IconName.Note" /><span>@UiText.OperationTargetName(target)</span></span>,
+        ProjectPlaceOperationTarget project => @<span class="operation-heading-content"><Icon Name="IconName.Project" /><span>@project.Name</span></span>,
+        ScreenshotOperationTarget => @<span class="operation-heading-content"><Icon Name="IconName.Camera" /><span>@UiText.OperationTargetName(target)</span></span>,
+        // A value has the expression mark if it is the result of an expression (same as the values on a line), and no mark for variables of Locals and free expressions of Inspect. Trace events have no mark either (only configured things have marks).
+        ValueOperationTarget { Origin: ValueOrigin.WatchExpression } => @<span class="operation-heading-content"><ObservationMark Kind="ObservationMarkKind.Expression" /><span>@UiText.OperationTargetName(target)</span></span>,
+        ValueOperationTarget => @<span class="operation-heading-content"><span>@UiText.OperationTargetName(target)</span></span>,
+        EventOperationTarget => @<span class="operation-heading-content"><span>@UiText.OperationTargetName(target)</span></span>,
+        _ => @<span class="operation-heading-content"><ObservationMark Kind="ObservationMarkKind.Expression" /><span>@UiText.OperationTargetName(target)</span></span>,
+    };
+
+    // The value recording mark is hollow when off (same as the gutter and observation set rows).
+    private ObservationMarkState TraceState(OperationTarget target) =>
+        Operations.RowOf(ObjectOperations.StatementOf(target))?.Trace is { Enabled: false } ? ObservationMarkState.Off : ObservationMarkState.On;
+
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+
+    private Task TextKeyDownAsync(KeyboardEventArgs args) => args.Key == "Enter" ? Operations.CommitTextAsync(_draft) : Task.CompletedTask;
+
+    private Task WaitKeyDownAsync(KeyboardEventArgs args) => args.Key == "Enter" ? Operations.ApplyWaitDraftAsync(_draft) : Task.CompletedTask;
+}

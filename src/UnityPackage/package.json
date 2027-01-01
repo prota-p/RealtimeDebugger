@@ -1,0 +1,15 @@
+{
+  "name": "com.prota-p.realtimedebugger",
+  "displayName": "RealtimeDebugger",
+  "description": "Instrumentation for RealtimeDebugger: an ILPostProcessor rewrites your game scripts after Unity compiles them, so that the debugger can watch the running game (heatmap, tracepoints, wait points) without breakpoints.",
+  "unity": "6000.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "prota-p"
+  },
+  "keywords": [
+    "debugger",
+    "instrumentation",
+    "observability"
+  ]
+}

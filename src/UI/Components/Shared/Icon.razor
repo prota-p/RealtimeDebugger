@@ -1,0 +1,20 @@
+@* A thin part that only references a symbol of the sprite. The color follows the theme through currentColor. *@
+
+<svg class="icon" aria-hidden="@(Label is null)" role="@(Label is null ? "presentation" : "img")">
+    @if (Label is not null)
+    {
+        <title>@Label</title>
+    }
+    <use href="@("#" + SymbolId(Name))" />
+</svg>
+
+@code {
+    [Parameter, EditorRequired]
+    public IconName Name { get; set; }
+
+    /// <summary>Label for screen readers and tooltips. Prose, so the caller passes it from IUiText.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    private static string SymbolId(IconName name) => IconCatalog.SymbolId(name);
+}

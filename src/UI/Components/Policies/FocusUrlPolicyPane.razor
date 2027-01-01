@@ -1,0 +1,129 @@
+@* The invisible pane responsible for the two flows between the Focus and the URL (ui/overview.md「関心と URL」). The window root draws one per Viewpoint. LocationChanged is not copied to the Focus (no two-way loop).
+   Uses the conversions (format and parsing in FocusLink, copying from the Focus and resolving in FocusUrlPolicy. Both are pure functions); this holds only "when to evaluate and who writes".
+   Parts that could not be opened are never dropped silently, but reported in FocusState.LinkMiss together with the restored Focus (Code shows one notice bar).
+   The selected arrangement is also read and written here. It is not vocabulary of the Focus, but this keeps a single writer for the URL (two writers would erase each other's part). *@
+@using RealtimeDebugger.Observation.Public.FocusLinks
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject PaneArrangementState ArrangementState
+@inject NavigationManager Navigation
+@inject ILogger<FocusUrlPolicyPane> Log
+
+@code {
+    // Never write during restoration (URL → Focus). Copying an intermediate Focus to the URL would briefly show the form before unresolved components are dropped.
+    private bool _restoring = true;
+    private string? _written;
+
+    protected override void OnInitialized()
+    {
+        // The arrangement needs no resolving, so it is set before the first render (never draws code-centered first and then switches).
+        ArrangementState.Select(PaneArrangementUrl.Parse(Navigation.Uri));
+        Focus.Changed += OnFocusChanged;
+        ArrangementState.Changed += OnFocusChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        FocusLinkPart? missed = null;
+        try
+        {
+            missed = await RestoreAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Focus could not be restored from the URL: {Uri}", Navigation.Uri);
+            missed = FocusLinkPart.Failed;
+        }
+        finally
+        {
+            _restoring = false;
+            // Write the resolved form once (dropped components disappear from the URL, and the address bar does not lie).
+            GuardedWrite();
+        }
+
+        if (missed is { } part)
+        {
+            Focus.ReportLinkMiss(new FocusLinkMiss(part, FocusUrlPolicy.PlaceOf(Focus)));
+        }
+    }
+
+    public void Dispose()
+    {
+        Focus.Changed -= OnFocusChanged;
+        ArrangementState.Changed -= OnFocusChanged;
+    }
+
+    // Changes of the Focus and the arrangement come from the renderer, so writing directly is fine.
+    private void OnFocusChanged()
+    {
+        if (!_restoring)
+        {
+            GuardedWrite();
+        }
+    }
+
+    // FocusPolicyGuard catches copy failures and turns them into the status bar lamp (an invisible pane has no notice bar to catch them).
+    // A restoration (URL → Focus) failure is the reply to a one-time request, so it is told by the notice bar of Code (LinkMiss), not the lamp.
+    private void GuardedWrite() => FocusPolicyGuard.Run(Focus, FocusPolicyKind.FocusUrl, Log, Write);
+
+    /// <summary>
+    /// Resolves the URL components from the outside in and sets them on the Focus. If there is a recording, has the Viewpoint's store open it; if that fails, drops everything (LIVE with nothing selected = same as a new tab).
+    /// If the run of the Recording cannot be resolved, uses the same place as when opened from the Recordings list (the carry-over rule = the first running run, or the last run if none).
+    /// Returns the part that could not be opened (the outermost). null if everything was opened.
+    /// </summary>
+    private async Task<FocusLinkPart?> RestoreAsync()
+    {
+        var link = FocusLink.Parse(Navigation.Uri);
+        if (link.IsEmpty)
+        {
+            return null;
+        }
+
+        IObservationRuns source = Store;
+        if (link.RecordingId is { } recordingId)
+        {
+            var result = await Store.OpenRecordingAsync(recordingId);
+            if (result != RecordingOpenResult.Opened || Store.OpenedRecording is not { } opened || opened.RecordingId != recordingId)
+            {
+                Log.LogInformation("Recording in the URL could not be opened ({Result}); starting live: {RecordingId}", result, recordingId);
+                return result == RecordingOpenResult.LimitReached ? FocusLinkPart.RecordingLimitReached : FocusLinkPart.Recording;
+            }
+
+            source = opened;
+        }
+
+        var resolved = FocusUrlPolicy.Resolve(link, source);
+        if (resolved.RecordingId is { } id)
+        {
+            var place = resolved.RunId is null ? FocusCarryOver.Carry(source, Store.Runs, Focus) : new FocusPlace(resolved.RunId, resolved.BuildId, resolved.FileIndex, resolved.MethodIndex, resolved.StatementId);
+            Focus.EnterRecording(id, place.RunId, place.BuildId, place.FileIndex, place.MethodIndex, place.StatementId, resolved.TickSeq, resolved.ExecutionNodeId, resolved.HitSeq);
+        }
+        else if (resolved.RunId is not null)
+        {
+            Focus.ReturnToLive(resolved.RunId, resolved.BuildId, resolved.FileIndex, resolved.MethodIndex, resolved.StatementId, resolved.TickSeq, resolved.ExecutionNodeId, resolved.HitSeq);
+        }
+
+        // The name is set here too (a waiting place waits with the name from the URL. For a resolved place, the resolved URL can tell the file from the start).
+        if (resolved.ProjectStableKey is not null || resolved.FileRelativePath is not null)
+        {
+            Focus.NamePlace(resolved.ProjectStableKey, resolved.FileRelativePath);
+        }
+
+        return FocusUrlPolicy.FirstDropped(link, resolved, source);
+    }
+
+    /// <summary>Copies the current Focus to the URL (queries outside the vocabulary of the Focus stay). Not touched if the same. History is not stacked (no moving of the Focus with the back button).</summary>
+    private void Write()
+    {
+        // Compare with the last written URL. Navigation.Uri changes late, by notification from the browser, so when writing A → B → A in a short time,
+        // the last A would look the same as the old Navigation.Uri and be skipped, leaving the address bar at B.
+        var focused = FocusUrlPolicy.Of(Focus).ToLink().ApplyTo(Navigation.Uri);
+        var target = PaneArrangementUrl.ApplyTo(focused, ArrangementState.Selected);
+        if (target != (_written ?? Navigation.Uri))
+        {
+            _written = target;
+            Navigation.NavigateTo(target, replace: true);
+        }
+    }
+}

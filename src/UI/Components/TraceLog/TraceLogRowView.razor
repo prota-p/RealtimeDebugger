@@ -1,0 +1,568 @@
+@* One row of the Trace Log. Equal height; trace event and node rows are divided into columns (Time, Tick, Thread, Project, Place, Method, #, Values. The pane passes the columns to show. ui/trace-log.md「列」).
+   Values start at the head of the Values column in every row, and tree indentation is only within the Place column. Set switch and notice rows run in one line without columns. Meaning goes in data-*, and appearance in class.
+   Rows with a statement (hit, wait) have two click targets: the place part in Place = selects only the place; elsewhere = a hit row selects that hit, and a wait row selects its position and the tick of the row.
+   A tree node row opens / closes with ▸, and a click elsewhere selects the node. A fold row opens on click. The pane decides the Focus and the target of the right-click menu. *@
+@using RealtimeDebugger.Observation.Domain.Models.Trace
+
+<div class="trace-row"
+     data-row-kind="@DataValue.Of(Row.Kind)"
+     data-tick="@(Row.Kind is TraceLogRowKind.HeadNotice or TraceLogRowKind.RunNotRecorded or TraceLogRowKind.RecordingNotRead ? null : Row.TickSeq)"
+     data-stmt-id="@Row.Location?.StatementId"
+     data-thread="@(Row.Hit?.ThreadId ?? Row.Wait?.ThreadId)"
+     data-expanded="@(Row.Hit is { } hit ? (hit.IsExpanded ? "true" : "false") : null)"
+     data-depth="@Row.Variable?.Depth"
+     data-tree-depth="@Row.Depth"
+     data-node-id="@Row.Node?.NodeId"
+     data-closed="@(Row.Node is { } node ? (node.IsClosed ? "true" : "false") : null)"
+     data-fold-count="@Row.Fold?.Count"
+     data-fresh="@Row.Fresh"
+     data-after-focus="@(Row.IsAfterFocus ? "true" : null)"
+     data-cursor="@(Row.IsCursor ? "true" : null)"
+     data-selected="@(Row.IsSelected ? "true" : null)"
+     data-same-place="@(Row.IsSamePlace ? "true" : null)"
+     data-op-target="@OpTarget"
+     @onclick="ClickAsync"
+     @oncontextmenu="RowMenuAsync">
+    <span class="trace-fresh"></span>
+    @switch (Row.Kind)
+    {
+        case TraceLogRowKind.RunNotRecorded:
+            <span class="trace-notice">@RunNotRecordedNotice</span>
+            break;
+
+        case TraceLogRowKind.RecordingNotRead:
+            <span class="trace-notice">@RecordingNotReadNotice</span>
+            break;
+
+        case TraceLogRowKind.HeadNotice:
+            <span class="trace-notice">@HeadNotice</span>
+            break;
+
+        @* A switch of the current set divides the list. Not divided into columns; runs over the full row width with the observation set mark at the head (not indented even in the tree). *@
+        case TraceLogRowKind.SetSwitch:
+            <span class="trace-set-switch" data-set-id="@Row.SetSwitch?.SetId"><ObservationMark Kind="ObservationMarkKind.Set" /><span class="trace-set-switch-text">@(Row.SetSwitch is { } set ? SetSwitchText?.Invoke(set.Name) : null)</span><span class="trace-set-switch-time">@TimeText?.Invoke(Row.At)</span></span>
+            break;
+
+        default:
+            @if (View.Shows(TraceLogColumn.Time))
+            {
+                <span class="trace-cell" data-column="time">@(HasEventTime ? TimeText?.Invoke(Row.At) : null)</span>
+            }
+            @if (View.Shows(TraceLogColumn.Tick))
+            {
+                <span class="trace-cell" data-column="tick">@(HasEventTime ? Row.TickSeq : null)</span>
+            }
+            @if (View.Shows(TraceLogColumn.Thread))
+            {
+                <span class="trace-cell" data-column="thread">@ThreadId</span>
+            }
+            @if (View.Shows(TraceLogColumn.Project))
+            {
+                <span class="trace-cell" data-column="project" title="@ProjectName">@ProjectName</span>
+            }
+            <span class="trace-cell trace-cell-place" data-column="place" style="--indent: @Row.Depth">@PlaceCell</span>
+            @if (View.Shows(TraceLogColumn.Method))
+            {
+                <span class="trace-cell" data-column="method" title="@Row.Location?.Method">@Row.Location?.Method</span>
+            }
+            @if (View.Shows(TraceLogColumn.StatementId))
+            {
+                <span class="trace-cell" data-column="statementId">@Row.Location?.StatementId</span>
+            }
+            <span class="trace-cell" data-column="values">@ValuesCell</span>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public TraceLogRow Row { get; set; } = default!;
+
+    /// <summary>Notice text for when what precedes the start of the window is missing.</summary>
+    [Parameter]
+    public string HeadNotice { get; set; } = string.Empty;
+
+    /// <summary>Text telling that the record of the run is not complete (made from the list of the run's marks).</summary>
+    [Parameter]
+    public string RunNotRecordedNotice { get; set; } = string.Empty;
+
+    /// <summary>Text for what could not be read in the opened Recording.</summary>
+    [Parameter]
+    public string RecordingNotReadNotice { get; set; } = string.Empty;
+
+    /// <summary>Hover of the kind mark at the head of the Place column.</summary>
+    [Parameter]
+    public Func<TraceLogRow, string?>? KindTitle { get; set; }
+
+    /// <summary>Hover of the expression mark at the head of the values of a hit row.</summary>
+    [Parameter]
+    public string? ExpressionsTitle { get; set; }
+
+    /// <summary>Text of a wait row (held / released and the reason).</summary>
+    [Parameter]
+    public Func<TraceLogRow, string>? WaitText { get; set; }
+
+    /// <summary>Text of the row where the current set was switched (from the set name).</summary>
+    [Parameter]
+    public Func<string, string>? SetSwitchText { get; set; }
+
+    [Parameter]
+    public Func<TraceLogLoss, string>? LossText { get; set; }
+
+    [Parameter]
+    public Func<DateTimeOffset, string>? TimeText { get; set; }
+
+    /// <summary>Columns to show (the view of the current order).</summary>
+    [Parameter, EditorRequired]
+    public TraceLogOrderView View { get; set; } = TraceLogOrderView.Default;
+
+    /// <summary>Does not show the place in hit and wait rows (when filtered down to the statement level in time order. The breadcrumbs indicate the same thing).</summary>
+    [Parameter]
+    public bool HideLocation { get; set; }
+
+    /// <summary>Text of a hit row without expressions (the same text as at the right of Code lines).</summary>
+    [Parameter]
+    public string NoWatchText { get; set; } = string.Empty;
+
+    /// <summary>Hover for when `no watch` is clickable. null means not clickable (an intent cannot be requested: Recording, project without a key).</summary>
+    [Parameter]
+    public string? NoWatchTitle { get; set; }
+
+    /// <summary>A click on `no watch` (the popover for choosing expressions of the row's statement, at the clicked point).</summary>
+    public readonly record struct NoWatchClick(TraceLogRow Row, double ClientX, double ClientY);
+
+    /// <summary>A click on `no watch`. Does not come when <see cref="NoWatchTitle"/> is null.</summary>
+    [Parameter]
+    public EventCallback<NoWatchClick> OnNoWatchClick { get; set; }
+
+    /// <summary>A click on the time part of a wait row = selects that statement and the tick of the row.</summary>
+    [Parameter]
+    public EventCallback<TraceLogLocation> OnJump { get; set; }
+
+    /// <summary>A click on the time and value parts of a hit row = selects that hit.</summary>
+    [Parameter]
+    public EventCallback<TraceLogRow> OnSelectHit { get; set; }
+
+    /// <summary>A click on a tree node row (other than ▸) = selects that node (node number).</summary>
+    [Parameter]
+    public EventCallback<long> OnSelectNode { get; set; }
+
+    /// <summary>A click on the place part = selects only that statement (does not change the position in time).</summary>
+    [Parameter]
+    public EventCallback<TraceLogLocation> OnSelectPlace { get; set; }
+
+    /// <summary>Hover of the place part (receives the full text of the place, and adds what happens on click).</summary>
+    [Parameter]
+    public Func<string, string>? PlaceTitle { get; set; }
+
+    /// <summary>Expanding / collapsing the value tree of a hit row.</summary>
+    [Parameter]
+    public EventCallback<TraceLogHitKey> OnToggleExpand { get; set; }
+
+    /// <summary>Opening / closing one value in the value tree of an expanded hit (one level at a time).</summary>
+    [Parameter]
+    public EventCallback<ValueToggle> OnToggleValue { get; set; }
+
+    /// <summary>Opening / closing a value. <paramref name="Open"/> is the state after the click (the chevron toggles, ← closes, → opens).</summary>
+    public readonly record struct ValueToggle(TraceLogValueKey Key, bool Open);
+
+    /// <summary>Opening / closing the Locals group of an expanded hit.</summary>
+    [Parameter]
+    public EventCallback<TraceLogValueKey> OnToggleLocals { get; set; }
+
+    /// <summary>Name of the Locals group row (same as Values).</summary>
+    [Parameter]
+    public string? LocalsGroupText { get; set; }
+
+    /// <summary>Text of the status row of a recorded sequence (same as Values).</summary>
+    [Parameter]
+    public Func<SequenceStatusRow, string>? SequenceStatusText { get; set; }
+
+    /// <summary>Hover of the status row of a recorded sequence (same as Values).</summary>
+    [Parameter]
+    public string? RecordedSequenceTooltip { get; set; }
+
+    /// <summary>Text and hover of the row in place of the Locals group for a hit that did not capture Locals.</summary>
+    [Parameter]
+    public string? LocalsNotRecordedText { get; set; }
+
+    [Parameter]
+    public string? LocalsNotRecordedTooltip { get; set; }
+
+    /// <summary>Opening / closing a tree node (node number).</summary>
+    [Parameter]
+    public EventCallback<long> OnToggleNode { get; set; }
+
+    [Parameter]
+    public EventCallback<TraceLogFoldKey> OnOpenFold { get; set; }
+
+    /// <summary>Text of a node row (the short method name for a method node, the line number of the loop head and the iteration number for an iteration node).</summary>
+    [Parameter]
+    public Func<TraceLogNode, string>? NodeText { get; set; }
+
+    /// <summary>Hover of the headline values of a collapsed method node (the values first recorded in that call, and their line number).</summary>
+    [Parameter]
+    public Func<int, string>? HeadlineTitle { get; set; }
+
+    /// <summary>Text of the number of trace events inside a closed node.</summary>
+    [Parameter]
+    public Func<int, string>? NodeCountText { get; set; }
+
+    [Parameter]
+    public Func<TraceLogFold, string>? FoldText { get; set; }
+
+    /// <summary>Text of the line number of a trace event in the tree.</summary>
+    [Parameter]
+    public Func<int, string>? LineText { get; set; }
+
+    /// <summary>Text that tells the thread number with its name in the hover (`thread 12`).</summary>
+    [Parameter]
+    public Func<int, string>? ThreadText { get; set; }
+
+    /// <summary>Text that tells the statement number with its name in the hover (`statement 8`).</summary>
+    [Parameter]
+    public Func<int, string>? StatementText { get; set; }
+
+    /// <summary>
+    /// Right-click (the operation menu of the target, at the clicked point). Hit and wait rows are trace events, one value in a hit row and an opened value row are values, and a method node is a method.
+    /// Iteration nodes, folds, and set switch and notice rows are not targets (does not come. The browser's menu stays).
+    /// </summary>
+    [Parameter]
+    public EventCallback<RowMenu> OnMenu { get; set; }
+
+    /// <param name="ValueIndex">Position of the value in a hit row (index in the row's values). -1 for the row itself (not over a value).</param>
+    /// <param name="RowText">For a trace event row, the text of the shown columns (`Copy row`). Created only on click.</param>
+    public readonly record struct RowMenu(TraceLogRow Row, int ValueIndex, string? RowText, double ClientX, double ClientY);
+
+    /// <summary>Hover of the mark for a node whose parent has no record.</summary>
+    [Parameter]
+    public string OrphanTitle { get; set; } = string.Empty;
+
+    /// <summary>Hover of the mark for a node of a method whose loops could not be analyzed.</summary>
+    [Parameter]
+    public string LoopUnanalyzedTitle { get; set; } = string.Empty;
+
+    // The Place column: a tree node has the kind mark, the name (and marks, and the project it claims) and ▸ for opening / closing; a fold has text; hit and wait have the kind mark and the place (clicking the place selects only the place). Indentation is only within this column.
+    private RenderFragment PlaceCell => @<text>
+        @switch (Row.Kind)
+        {
+            case TraceLogRowKind.MethodNode:
+            case TraceLogRowKind.IterationNode:
+                @* The head of the row is the kind mark (the same column as hit / wait rows): the column of marks tells the shape of the tree. Opening / closing is after the name. *@
+                <span class="trace-node-kind" data-node-kind="@(Row.Kind == TraceLogRowKind.MethodNode ? "method" : "iteration")" title="@KindTitle?.Invoke(Row)"><Icon Name="@(Row.Kind == TraceLogRowKind.MethodNode ? IconName.Method : IconName.MarkLoop)" /></span>
+                @* The button draws later than this row, when the list may have replaced Row: it takes the node of this render. *@
+                var node = Row.Node!;
+                <span class="trace-node-label" title="@NodeTitle(node)">@NodeText?.Invoke(node)</span>
+                @if (node.IsOrphan)
+                {
+                    <StateOverlay data-node-mark="orphan" title="@OrphanTitle" Label="@OrphanTitle" />
+                }
+                @if (node.IsLoopUnanalyzed)
+                {
+                    <span class="trace-node-mark" data-node-mark="loopUnanalyzed" title="@LoopUnanalyzedTitle"><Icon Name="IconName.Info" Label="@LoopUnanalyzedTitle" /></span>
+                }
+                @if (!View.Shows(TraceLogColumn.Project) && node.ProjectName is { Length: > 0 } projectName)
+                {
+                    <span class="trace-project" data-node-project="@projectName">@projectName</span>
+                }
+                <IconButton Size="IconButtonSize.Row"
+                            data-row-action="toggle-node"
+                            StopPropagation="true"
+                            OnClick="() => OnToggleNode.InvokeAsync(node.NodeId)">
+                    <Icon Name="@(node.IsClosed ? IconName.ChevronRight : IconName.ChevronDown)" />
+                </IconButton>
+                break;
+
+            case TraceLogRowKind.Fold:
+                <span class="trace-fold">@FoldText?.Invoke(Row.Fold!)</span>
+                break;
+
+            default:
+                @* The kind mark of the row (on the fact side, so always filled and unclickable). The mark is shown even in an order that does not show the place. *@
+                @if (Row.Kind == TraceLogRowKind.Hit)
+                {
+                    <ObservationMark Kind="ObservationMarkKind.Trace" Label="@KindTitle?.Invoke(Row)" />
+                }
+                else if (Row.Kind is TraceLogRowKind.WaitStart or TraceLogRowKind.WaitEnd && Row.Wait is { } wait)
+                {
+                    @* The wait shape is chosen by infinite or finite (for both start and end, decided by the limit the trace event holds). *@
+                    <ObservationMark Kind="ObservationMark.WaitKindOf(wait.IsInfinite)" Label="@KindTitle?.Invoke(Row)" />
+                }
+                @if (!HideLocation && Row.Location is { } location)
+                {
+                    <span class="trace-place" data-row-target="place" data-place-form="@DataValue.Of(Row.PlaceForm)" title="@PlaceTitle?.Invoke(LocationText(location))" @onclick="SelectPlaceAsync" @onclick:stopPropagation="true">
+                        @if (Row.PlaceForm == TraceLogPlaceForm.Line)
+                        {
+                            <span class="trace-location">@(LineText?.Invoke(location.Line) ?? location.Line.ToString())</span>
+                        }
+                        else
+                        {
+                            <span class="trace-location">@($"{TraceLogPlaceText.FileName(location.File)}:{location.Line}")</span>
+                            @if (!View.Shows(TraceLogColumn.Method))
+                            {
+                                <span class="trace-method">@location.Method</span>
+                            }
+                        }
+                    </span>
+                }
+                break;
+        }
+    </text>;
+
+    // The Values column: every row starts at the same position (the place of ▸ is always reserved). A hit has ▸ and expression values (`no watch` without expressions), wait and lost have text, a node has headline values and the closed count, and an opened value tree has one indented row each.
+    private RenderFragment ValuesCell => @<text>
+        @if (Row.Kind == TraceLogRowKind.Variable && Row.Variable!.SequenceRow is { } sequenceRow)
+        {
+            @* Status row of a recorded sequence (the same text as Values. It cannot be reread, so there is no count input and no `Read`). *@
+            <span class="trace-variable" style="--depth: @Row.Variable.Depth" data-var-group="sequence-status" data-source="recorded" title="@RecordedSequenceTooltip">
+                <span class="trace-expand"></span>
+                <span class="trace-var-status">@SequenceStatusText?.Invoke(sequenceRow)</span>
+            </span>
+        }
+        else if (Row.Kind == TraceLogRowKind.Variable && Row.Variable!.IsLocalsNotRecorded)
+        {
+            @* A hit that did not capture Locals: in place of the Locals group row (the same hover as the heading of the Locals group in Values). Not a value, so it has no menu. *@
+            <span class="trace-variable" style="--depth: 0" data-var-group="locals-not-recorded" data-locals-not-recorded title="@LocalsNotRecordedTooltip">
+                <span class="trace-expand"></span>
+                <span class="trace-var-status">@LocalsNotRecordedText</span>
+            </span>
+        }
+        else if (Row.Kind == TraceLogRowKind.Variable && Row.Variable!.LocalsCount is { } localsCount)
+        {
+            @* The Locals group row (the same words as the heading in Values). Not a value, so it has no menu; a click anywhere on the row toggles it. *@
+            var group = Row.Variable;
+            <span class="trace-variable" style="--depth: 0" data-var-group="locals">
+                <IconButton Size="IconButtonSize.Row"
+                            data-row-action="toggle-locals"
+                            data-value-toggle
+                            aria-expanded="@(group.IsExpanded ? "true" : "false")"
+                            StopPropagation="true"
+                            OnClick="() => ToggleAsync(group)"
+                            @onkeydown="args => ValueKeyDownAsync(args, group)">
+                    <Icon Name="@(group.IsExpanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+                </IconButton>
+                <span class="trace-var-group">@LocalsGroupText @localsCount</span>
+            </span>
+        }
+        else if (Row.Kind == TraceLogRowKind.Variable)
+        {
+            var variable = Row.Variable!;
+            <span class="trace-variable" style="--depth: @variable.Depth" data-eval-status="@DataValue.Of(variable.Node.EvaluationStatus)" data-var-kind="@DataValue.Of(variable.Node.Kind)" title="@ValueTitle(variable.Node)">
+                @* A value with children opens one level at a time with the chevron (with keyboard focus, ← closes and → opens). A value without children also reserves the place, to align the positions of names. *@
+                @if (variable.CanExpand)
+                {
+                    <IconButton Size="IconButtonSize.Row"
+                                data-row-action="expand-value"
+                                data-value-toggle
+                                aria-expanded="@(variable.IsExpanded ? "true" : "false")"
+                                StopPropagation="true"
+                                OnClick="() => ToggleAsync(variable)"
+                                @onkeydown="args => ValueKeyDownAsync(args, variable)">
+                        <Icon Name="@(variable.IsExpanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+                    </IconButton>
+                }
+                else
+                {
+                    <span class="trace-expand"></span>
+                }
+                <span class="trace-var-name">@ExpressionShortName.Of(variable.Node.Name)</span>
+                @* The type name is short (the full name is in the hover of the row). *@
+                <span class="trace-var-type">@TypeNameText.Short(variable.Node.TypeName)</span>
+                <span class="trace-var-summary">@TypeNameText.ShortSummary(variable.Node)</span>
+            </span>
+        }
+        else if (Row.Hit is { } hit)
+        {
+            <IconButton Size="IconButtonSize.Row"
+                        data-row-action="expand"
+                        disabled="@(!hit.CanExpand)"
+                        StopPropagation="true"
+                        OnClick="() => OnToggleExpand.InvokeAsync(hit.Key)">
+                <Icon Name="@(hit.IsExpanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+            </IconButton>
+            @if (hit.ExpressionCount == 0 && NoWatchTitle is { } noWatchTitle)
+            {
+                @* A click opens the popover for choosing expressions of that statement near the clicked point (does not pass through to "select that hit" of the row). *@
+                var row = Row;
+                <span class="trace-no-watch trace-no-watch-pickable" data-no-watch title="@noWatchTitle"
+                      @onclick="args => OnNoWatchClick.InvokeAsync(new NoWatchClick(row, args.ClientX, args.ClientY))"
+                      @onclick:stopPropagation="true">@NoWatchText</span>
+            }
+            else if (hit.ExpressionCount == 0)
+            {
+                @* Passed, but without expressions (there is no value because no expression is placed). Locals can be read by opening it. *@
+                <span class="trace-no-watch" data-no-watch>@NoWatchText</span>
+            }
+            else
+            {
+                @Values(hit.Variables, hit.ExpressionCount, isHit: true)
+            }
+        }
+        else
+        {
+            <span class="trace-expand"></span>
+            @switch (Row.Kind)
+            {
+                case TraceLogRowKind.WaitStart:
+                case TraceLogRowKind.WaitEnd:
+                    <span class="trace-wait">@WaitText?.Invoke(Row)</span>
+                    break;
+
+                case TraceLogRowKind.Lost:
+                    <span class="trace-lost" data-lost-count="@Row.Loss!.Count" data-lost-from="@Row.Loss.FromTickSeq" data-lost-to="@Row.Loss.ToTickSeq">@LossText?.Invoke(Row.Loss)</span>
+                    break;
+
+                case TraceLogRowKind.MethodNode:
+                case TraceLogRowKind.IterationNode:
+                    @if (Row.Node!.Headline.Count > 0)
+                    {
+                        @* Only for collapsed nodes. These are not the values at the call but those of the hit first recorded in that call, so its line number is added, dimmed. *@
+                        <span class="trace-headline" data-headline-line="@Row.Node.HeadlineLine" title="@HeadlineTitle?.Invoke(Row.Node.HeadlineLine)">
+                            <span class="trace-headline-line">@($"L{Row.Node.HeadlineLine}:")</span>
+                            @Values(Row.Node.Headline, Row.Node.Headline.Count, isHit: false)
+                        </span>
+                    }
+                    @if (Row.Node.IsClosed)
+                    {
+                        <span class="trace-count" data-node-events="@Row.Node.EventCount">@NodeCountText?.Invoke(Row.Node.EventCount)</span>
+                    }
+                    break;
+            }
+        }
+    </text>;
+
+    // The values of a row (the first count expression values). It is a list row, so expressions have short names (coding-standards-ui.md「狭い画面の決まり」), and a summary that is only a type name becomes the short type name (the hover has the full text).
+    // Name, `=` and value are separated by color, with the value brightest (coding-standards-ui.md「値の色」). `, ` between values. A hit row has one expression mark at the head (unclickable).
+    // What does not fit in one line is cut with an ellipsis (…) at the cell edge, without showing a count (all can be read by opening with ▸).
+    // Each value in a hit row is a value target (right-click opens the value menu. Does not pass through to the trace event menu of the row). Headline values of a node are part of the node row.
+    private RenderFragment Values(IReadOnlyList<VariableNode> variables, int count, bool isHit) => @<span class="trace-values">
+        @if (isHit)
+        {
+            <ObservationMark Kind="ObservationMarkKind.Expression" Label="@ExpressionsTitle" />
+        }
+        @for (var i = 0; i < count; i++)
+        {
+            var variable = variables[i];
+            // Browser events do not pass the clicked element, so the row and index at render time are captured as the value position (created only when the hit row re-renders).
+            var index = i;
+            var row = Row;
+            @if (i > 0)
+            {
+                <span class="value-sep">, </span>
+            }
+            @if (isHit)
+            {
+                <span class="trace-value"
+                      data-name="@variable.Name"
+                      data-origin="@DataValue.Of(ValueOrigin.WatchExpression)"
+                      data-eval-status="@DataValue.Of(variable.EvaluationStatus)"
+                      data-op-target="value"
+                      @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(row, index, null, args.ClientX, args.ClientY))"
+                      @oncontextmenu:stopPropagation="true"
+                      title="@RowValueTitle(variable)"><span class="value-name">@ExpressionShortName.Of(variable.Name)</span><span class="value-eq">=</span><span class="value-text">@CompactValueText.Of(variable)</span></span>
+            }
+            else
+            {
+                <span class="trace-value"
+                      data-name="@variable.Name"
+                      data-origin="@DataValue.Of(ValueOrigin.WatchExpression)"
+                      data-eval-status="@DataValue.Of(variable.EvaluationStatus)"
+                      title="@RowValueTitle(variable)"><span class="value-name">@ExpressionShortName.Of(variable.Name)</span><span class="value-eq">=</span><span class="value-text">@CompactValueText.Of(variable)</span></span>
+            }
+        }
+    </span>;
+
+    private TraceLogRow? _rendered;
+    private bool _renderedHideLocation;
+    private TraceLogOrderView? _renderedView;
+    private string? _renderedNoWatchTitle;
+    private bool _changed = true;
+
+    // The parent re-renders every tick, but if the inputs of this row are equal by value, no DOM diff is taken.
+    protected override void OnParametersSet()
+    {
+        _changed = !Row.Equals(_rendered) || HideLocation != _renderedHideLocation
+            || !ReferenceEquals(View, _renderedView) || NoWatchTitle != _renderedNoWatchTitle;
+        _renderedNoWatchTitle = NoWatchTitle;
+        _rendered = Row;
+        _renderedHideLocation = HideLocation;
+        _renderedView = View;
+    }
+
+    // Rows with a time and tick (trace events). Nodes, folds and opened value trees do not have them.
+    private bool HasEventTime => Row.Kind is TraceLogRowKind.Hit or TraceLogRowKind.WaitStart or TraceLogRowKind.WaitEnd or TraceLogRowKind.Lost or TraceLogRowKind.SetSwitch;
+
+    private int? ThreadId => Row.Hit?.ThreadId ?? Row.Wait?.ThreadId ?? Row.Node?.ThreadId;
+
+    private string? ProjectName => Row.Location?.ProjectName ?? Row.Node?.ProjectName;
+
+    protected override bool ShouldRender() => _changed;
+
+    private Task ClickAsync() => Row switch
+    {
+        { Hit: not null, Location: not null } => OnSelectHit.InvokeAsync(Row),
+        { Location: { } location } => OnJump.InvokeAsync(location),
+        { Node: { } node } => OnSelectNode.InvokeAsync(node.NodeId),
+        { Fold: { } fold } => OnOpenFold.InvokeAsync(fold.Key),
+        { Variable: { LocalsCount: not null } group } => ToggleAsync(group),
+        _ => Task.CompletedTask,
+    };
+
+    // The kind of a row with a menu (for reading. JS suppresses the browser's menu only over this mark).
+    private string? OpTarget => Row.Kind switch
+    {
+        TraceLogRowKind.Hit when Row.Location is not null => "hit",
+        TraceLogRowKind.WaitStart or TraceLogRowKind.WaitEnd when Row.Location is not null => "wait",
+        TraceLogRowKind.Variable when Row.Variable is { IsValue: true } => "value",
+        TraceLogRowKind.MethodNode => "method",
+        _ => null,
+    };
+
+    // One handler per row. The row kind decides the target (over a value, the value side receives it first and stops it).
+    private Task RowMenuAsync(MouseEventArgs args)
+    {
+        if (OpTarget is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var rowText = Row.Kind is TraceLogRowKind.Hit or TraceLogRowKind.WaitStart or TraceLogRowKind.WaitEnd
+            ? TraceLogRowText.Of(Row, View, HideLocation, NoWatchText, TimeText ?? (_ => string.Empty), WaitText ?? (_ => string.Empty), LineText ?? (line => line.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            : null;
+        return OnMenu.InvokeAsync(new RowMenu(Row, -1, rowText, args.ClientX, args.ClientY));
+    }
+
+    // When the chevron has keyboard focus: → opens, ← closes (does not pass through to stepping in time. The shortcut side does not catch ← → over [data-value-toggle]).
+    private Task ValueKeyDownAsync(KeyboardEventArgs args, TraceLogVariable variable) => args.Key switch
+    {
+        "ArrowRight" when !variable.IsExpanded => ToggleAsync(variable),
+        "ArrowLeft" when variable.IsExpanded => ToggleAsync(variable),
+        _ => Task.CompletedTask,
+    };
+
+    private Task ToggleAsync(TraceLogVariable variable) => variable.LocalsCount is not null
+        ? OnToggleLocals.InvokeAsync(variable.Key)
+        : OnToggleValue.InvokeAsync(new ValueToggle(variable.Key, !variable.IsExpanded));
+
+    private Task SelectPlaceAsync() => Row.Location is { } location ? OnSelectPlace.InvokeAsync(location) : Task.CompletedTask;
+
+    // Full text of the place: file with folders, line, method, statement and thread (what is not in the columns can also be read here).
+    private string LocationText(TraceLogLocation location) =>
+        (Row.Hit?.ThreadId ?? Row.Wait?.ThreadId) is { } thread
+            ? $"{location.File}:{location.Line} {location.Method} · {StatementText?.Invoke(location.StatementId)} · {ThreadText?.Invoke(thread)}"
+            : $"{location.File}:{location.Line} {location.Method} · {StatementText?.Invoke(location.StatementId)}";
+
+    // Full text of the node. The thread and project are added so that they can be read even when not in the columns.
+    private string NodeTitle(TraceLogNode node) =>
+        string.Join(" ", new[] { NodeText?.Invoke(node), ThreadText?.Invoke(node.ThreadId), node.ProjectName }.Where(part => !string.IsNullOrEmpty(part)));
+
+    // Full text of a value that may be cut (name = type summary). The display is `name=summary`, but the hover adds the type.
+    private static string ValueTitle(VariableNode variable) => ValueTitle(variable, variable.Summary);
+
+    // Hover of a row value: for a value with recorded content, the compact text (the same limit as the row. See all of it in Values).
+    private static string RowValueTitle(VariableNode variable) =>
+        ValueTitle(variable, CompactValueText.HasContent(variable) ? CompactValueText.Of(variable) : variable.Summary);
+
+    private static string ValueTitle(VariableNode variable, string text) =>
+        variable.TypeName.Length == 0 ? $"{variable.Name} = {text}" : $"{variable.Name} = {variable.TypeName} {text}";
+}

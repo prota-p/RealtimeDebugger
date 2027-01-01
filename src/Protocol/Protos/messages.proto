@@ -1,0 +1,667 @@
+﻿syntax = "proto3";
+
+package RealtimeDebugger.Protocol.Messages;
+
+// ========================================
+// Message envelope (root message)
+// ========================================
+
+message Envelope {
+  oneof payload {
+    ProcessRegistrationMessage process_registration = 1;
+    ProjectRegistrationMessage project_registration = 2;
+    ObservationTickMessage observation_tick = 3;
+    InspectRequestMessage inspect_request = 5;
+    InspectResponseMessage inspect_response = 6;
+    RunEndMessage run_end = 10;
+    ObservationConfigurationMessage observation_configuration = 11;
+    ObservationConfigurationAppliedMessage observation_configuration_applied = 12;
+  }
+}
+
+// ========================================
+// Process registration message
+// Debuggee → debugger (sent each time a connection is established. The run id restates the same value numbered at startup)
+// ========================================
+
+message ProcessRegistrationMessage {
+  // Process ID. Absent on platforms where it cannot be read (WebAssembly) (0 is never claimed)
+  optional int32 process_id = 1;
+
+  // Process name
+  string process_name = 2;
+
+  // Start time of the run = when the RTD runtime started (UNIX time in milliseconds). Not the start time of the process (some platforms cannot provide it).
+  // Has presence (so that a missing value is not read as 1970). The receiver rejects a registration without it
+  optional int64 run_started_unix_ms = 3;
+
+  // Command line arguments
+  string command_line_args = 4;
+
+  // Machine name
+  string machine_name = 5;
+
+  // Run id (a GUID the debuggee numbers only once at process startup, 16 bytes).
+  // Connection ≠ execution: the same value is stated across a brief disconnect and reconnect or a debugger restart, so one execution does not split into separate runs
+  bytes run_id = 6;
+
+  // Entry assembly name (outline metadata of the run. Empty in environments where it cannot be obtained)
+  string entry_assembly_name = 7;
+
+  // Label given by the user (environment variable RTD_RUN_LABEL. Empty when not set)
+  string user_label = 8;
+}
+
+// ========================================
+// Project registration message
+// Debuggee → debugger (once per project, each time a connection is established)
+// The Map and the build-time source are carried as embedded in the instrumented DLL (the debugger does not read them from disk)
+// ========================================
+
+message ProjectRegistrationMessage {
+  reserved 3;
+
+  // Build-specific ID (identifies the project, 16 bytes). The only id that refers to a project, both within the process and across the wire
+  bytes build_id = 1;
+
+  // Project name
+  string project_name = 2;
+
+  // Instrumentation Map (gzipped JSON). Empty when it does not fit in one message, and the debugger rejects the registration
+  bytes instrumentation_map = 4;
+
+  // Build snapshot (a zip of the build-time source). Has content only when source_snapshot_status is INCLUDED
+  bytes source_snapshot = 5;
+
+  SourceSnapshotStatus source_snapshot_status = 6;
+}
+
+enum SourceSnapshotStatus {
+  SOURCE_SNAPSHOT_STATUS_UNSPECIFIED = 0;
+  SOURCE_SNAPSHOT_STATUS_INCLUDED = 1;
+  // The build did not embed it (RtdbEmbedSourceSnapshot=false)
+  SOURCE_SNAPSHOT_STATUS_NOT_EMBEDDED = 2;
+  // Embedded, but removed because it does not fit in one message
+  SOURCE_SNAPSHOT_STATUS_TOO_LARGE = 3;
+}
+
+// ========================================
+// Observation tick message
+// Debuggee → debugger (unified live observation of 1 process × 1 tick)
+// ========================================
+
+message ObservationTickMessage {
+  // The connection (WebSocket client) represents the sending process, so the message has no process id
+
+  // Logical time generated on the debuggee side
+  uint64 tick_seq = 1;
+
+  // Timestamp (send time, UNIX time in milliseconds). Has presence (so that a missing value is not read as 0 = 1970). The receiver discards a tick without it as a broken tick
+  optional int64 timestamp_unix_ms = 2;
+
+  // Execution activity snapshot per project
+  repeated ProjectExecutionActivitySnapshot execution_activity_snapshots = 3;
+
+  // Trace events of this tick (hits and the starts / ends of waits). In order of number (seq)
+  repeated TraceEvent trace_events = 4;
+
+  // List of the threads held in a wait at the time of sending (the whole list. Empty means no thread is held).
+  // Not part of the trace event sequence, so neither overflow nor the limit of one message removes it. When the list changes from the tick last attempted, a tick is sent even with no other content
+  repeated StoppedThread stopped_threads = 5;
+
+  // Source Loss reported in this tick (observation facts discarded on the debuggee side before emit)
+  repeated SourceLoss source_losses = 6;
+
+  // Number of the tick this run attempted to send before this one. The first tick of a run does not have it.
+  // A cycle with no content sends no tick, so numbers skip. The receiver finds a tick that did not arrive by the inconsistency between this number and the last number received
+  // (the sender cannot know whether it arrived after handing it to the OS. A tick that failed while being assembled also counts as "attempted to send")
+  optional uint64 previous_tick_seq = 7;
+
+  // Execution Nodes that the trace events and held threads of this tick refer to, and their ancestors (parents before children). The same node appears again with the same number when the resend interval changes or the connection is re-established
+  repeated ExecutionNode execution_nodes = 8;
+
+  // Usage of this tick (Observation Usage). The side that counted states the value and the limit as a pair
+  ObservationUsage usage = 9;
+}
+
+// ========================================
+// Usage (Observation Usage)
+// The amount used in this tick against the limits beyond which loss occurs, and the time spent capturing values. A current value, not a recorded fact
+// ========================================
+
+message ObservationUsage {
+  // Number of trace events attempted to be queued for this tick (including those discarded by overflow), and its limit
+  int32 trace_event_count = 1;
+  int32 trace_event_limit = 2;
+
+  // Size of one tick message before trace events are removed (bytes), and its limit. Absent for a tick without trace events, because its size is not measured.
+  // Written after measuring, so it is fixed length and writing it does not change the size of the message
+  optional fixed32 tick_bytes = 3;
+  fixed32 tick_byte_limit = 4;
+
+  // The longest cycle since the previous tick was sent (nanoseconds), and the cycle length. When a cycle exceeds the length, the interval between ticks grows (this is not loss)
+  int64 longest_cycle_nanos = 5;
+  int64 cycle_interval_nanos = 6;
+
+  // Time spent capturing values. The hits of this tick summed by project and statement (hits discarded by overflow are not included. Hits removed by the limit of one message are included)
+  repeated ProjectCaptureTime capture_times = 7;
+
+  // The same time summed by thread
+  repeated ThreadCaptureTime thread_capture_times = 8;
+}
+
+message ProjectCaptureTime {
+  // Build-specific ID (16 bytes)
+  bytes build_id = 1;
+
+  repeated StatementCaptureTime statements = 2;
+}
+
+message StatementCaptureTime {
+  int32 statement_id = 1;
+
+  // Total over the hits of this tick (nanoseconds)
+  int64 total_nanos = 2;
+
+  // The longest single one (nanoseconds)
+  int64 longest_nanos = 3;
+}
+
+message ThreadCaptureTime {
+  int32 thread_id = 1;
+
+  // Total over the hits of this tick (nanoseconds)
+  int64 total_nanos = 2;
+}
+
+// ========================================
+// Trace event (Trace Event)
+// Carries hits and the starts / ends of waits in one sequence. Numbers are in the order the trace events occurred within the process (= run)
+// ========================================
+
+message TraceEvent {
+  // Number of the trace event (from 1. The debuggee assigns it when queuing. A discarded trace event also takes a number, so a missing number is a dropped trace event)
+  uint64 seq = 1;
+
+  // Build-specific ID of the project it belongs to (16 bytes)
+  bytes build_id = 2;
+
+  // StatementId of the trace event
+  int32 statement_id = 3;
+
+  // Thread ID of the trace event
+  int32 thread_id = 4;
+
+  // Real time of the trace event (UNIX microseconds. The value given by the debuggee's machine clock). Has presence (the receiver discards a trace event without it as a broken record)
+  optional int64 timestamp_unix_micros = 5;
+
+  // Number of the Execution Node that was running on that thread at that time. 0 means no node
+  int64 execution_node_id = 6;
+
+  // Content per kind. The receiver discards a trace event without it as a trace event of unknown kind and counts it as loss
+  oneof body {
+    TraceHitBody hit = 7;
+    WaitStartBody wait_start = 8;
+    WaitEndBody wait_end = 9;
+  }
+}
+
+// A hit of a Tracepoint
+message TraceHitBody {
+  // Locals of the statement (depth 0 summary)
+  repeated VariableNode locals = 1;
+
+  // 2 is not used (it was the sequence of value nodes. Reusing the number would read values from an old sender with a different meaning)
+  reserved 2;
+
+  // Evaluation results of the Watch Expressions (in the order they were placed). Empty for a statement with no expression placed
+  repeated WatchExpressionValue watch_expressions = 3;
+
+  // Hit under a configuration that does not capture Locals (locals is empty and watch_expressions does not use local_index)
+  bool locals_not_recorded = 4;
+}
+
+// Evaluation result of one Watch Expression
+message WatchExpressionValue {
+  oneof value {
+    // Evaluated value (name is the expression. An expression with an extent written has children accordingly)
+    VariableNode node = 1;
+
+    // When the expression is a Locals variable itself: its index within the locals of the same hit (from 0). The value is the same as that element of locals, so it is not sent twice
+    int32 local_index = 2;
+  }
+}
+
+// Start of a wait (a thread started waiting at the gate of a WaitPoint)
+message WaitStartBody {
+  // Limit of the wait (milliseconds). Absent means infinite
+  optional int32 limit_ms = 1;
+}
+
+// End of a wait (the thread left the gate)
+message WaitEndBody {
+  WaitEndReason reason = 1;
+
+  // Milliseconds actually waited (0 is possible, so presence represents a missing value)
+  optional int32 waited_ms = 2;
+
+  // Limit of the wait that ended (milliseconds). Absent means infinite (same as the start of the wait)
+  optional int32 limit_ms = 3;
+}
+
+enum WaitEndReason {
+  WAIT_END_REASON_UNSPECIFIED = 0;
+  // The time limit was reached
+  WAIT_END_REASON_ELAPSED = 1;
+  // Released by a configuration change (change or deletion of the entry = Resume edit)
+  WAIT_END_REASON_RESUME = 2;
+  // Fail-open release by debuggee shutdown
+  WAIT_END_REASON_SHUTDOWN = 3;
+  // Fail-open release by debugger disconnection (delivery is best-effort after reconnection)
+  WAIT_END_REASON_DISCONNECT = 4;
+}
+
+// One thread held in a wait
+message StoppedThread {
+  // Build-specific ID of the project it belongs to (16 bytes)
+  bytes build_id = 1;
+
+  // StatementId where it is held
+  int32 statement_id = 2;
+
+  int32 thread_id = 3;
+
+  // Number of the Execution Node that was running on that thread when it was held. 0 means no node
+  int64 execution_node_id = 4;
+
+  // Real time when it was held (UNIX microseconds). Absent means a broken record
+  optional int64 since_unix_micros = 5;
+
+  // Limit of the wait (milliseconds). Absent means infinite
+  optional int32 limit_ms = 6;
+
+  // Number of the trace event of the start of the wait
+  uint64 start_seq = 7;
+}
+
+// ========================================
+// Execution Node
+// One call of a method that has a Tracepoint, or one iteration of a loop in it (only iterations that produced a hit or a child node). Carries only that it was born (its end is not carried)
+// ========================================
+
+message ExecutionNode {
+  // Build-specific ID of the project it belongs to (16 bytes)
+  bytes build_id = 1;
+
+  // Number of the node. Unique within the run (a serial number assigned when it is first sent. From 1. A parent is smaller than its children)
+  int64 node_id = 2;
+
+  // Number of the parent node (the node that was running on that thread on entry). 0 means no parent. The parent may be a node of another project
+  int64 parent_node_id = 3;
+
+  // StatementId of the entry of the method that became the node (execution node entry in the Instrumentation Map)
+  int32 entry_statement_id = 4;
+
+  // Thread ID that entered
+  int32 thread_id = 5;
+
+  // Iteration number of the loop (from 1). 0 is a method node.
+  // 1 or more is an iteration node: entry_statement_id is the StatementId of the loop's head statement, and the parent is an iteration node of the outer loop or a method node
+  int64 iteration = 6;
+}
+
+// ========================================
+// Signal of the end of a run
+// Debuggee → debugger (sent once after the last tick, when ending normally)
+// For a run disconnected without the signal, what happened after the last tick received is unknown
+// ========================================
+
+message RunEndMessage {
+  // Number of the tick this run last attempted to send. Absent if no tick was ever sent
+  optional uint64 last_tick_seq = 1;
+}
+
+// ========================================
+// Source Loss
+// Carries observation facts discarded on the debuggee side as the fact that they were "discarded"
+// (zero loss is not the requirement; the requirement is that the reader can determine the range of the loss)
+// ========================================
+
+enum SourceLossKind {
+  SOURCE_LOSS_KIND_UNSPECIFIED = 0;
+  // Trace events (hits and the starts / ends of waits) over the limit per tick, or removed by the limit of one message
+  SOURCE_LOSS_KIND_TRACE_EVENT = 1;
+  // Observations discarded or truncated by an internal inconsistency of RTD itself (such as between the rewriter and the Map). Counted coarsely regardless of kind (details are in the debuggee's log)
+  SOURCE_LOSS_KIND_INTERNAL = 2;
+}
+
+message SourceLoss {
+  // Build-specific ID of the project the loss belongs to (16 bytes). Output on the debugger side is separated by project, so the output destination could not be chosen per process
+  bytes build_id = 1;
+
+  // Which source discarded it
+  SourceLossKind kind = 2;
+
+  // Loss window (from the tick after the previously reported one to the tick_seq of this message. Both ends inclusive)
+  uint64 from_tick_seq = 3;
+  uint64 to_tick_seq = 4;
+
+  // Number discarded within the window
+  int64 count = 5;
+
+  // Only loss of trace events has it: the number of the first trace event discarded in this project (what is discarded is one contiguous run at the end of the tick, so trace events of this project with later numbers do not arrive in this tick)
+  optional uint64 first_seq = 6;
+}
+
+// ========================================
+// Project execution activity snapshot
+// ========================================
+
+message ProjectExecutionActivitySnapshot {
+  // Build-specific ID (identifies the project, 16 bytes)
+  bytes build_id = 1;
+
+  // Execution activity data (snapshot)
+  // The index corresponds to the element number of the int32 array
+  // Each int32 represents the execution state of 32 bits of statements
+  repeated int32 executed_bits = 2;
+}
+
+// ========================================
+// Configuration message
+// Debugger → debuggee (dynamic configuration update / snapshot replacement per process)
+// Carries one version of the Observation Configuration in one message. The debuggee applies one message in one step
+// and returns an ObservationConfigurationAppliedMessage per build. Sending a snapshot with empty content means clearing
+// ========================================
+
+message ObservationConfigurationMessage {
+  // The connection represents the target process (the message has no process id)
+
+  // Revision of the Observation Configuration from which this snapshot was materialized.
+  // The debuggee echoes it as is in the applied report
+  int64 revision = 1;
+
+  // Snapshot per project
+  repeated ProjectObservationConfigurationSnapshot project_snapshots = 2;
+}
+
+message ProjectObservationConfigurationSnapshot {
+  // Build-specific ID of the target project (16 bytes)
+  bytes build_id = 1;
+
+  // Snapshot of the enabled Tracepoint state
+  // The index corresponds to the element number of the int32 array
+  // Each int32 represents the enabled state of 32 bits of StatementIds
+  repeated int32 enabled_tracepoint_bits = 2;
+
+  // Watch Expression entries enabled in this project
+  // One statement can have multiple entries, held flat
+  repeated WatchExpressionEntry watch_expressions = 3;
+
+  // WaitPoint entries enabled in this project
+  repeated WaitPointEntry wait_points = 4;
+
+  // Snapshot of the Tracepoints that do not capture Locals (same form as enabled_tracepoint_bits).
+  // A hit of a statement whose bit is set is sent with locals_not_recorded set, without building a summary per variable
+  repeated int32 locals_not_recorded_bits = 5;
+}
+
+message WatchExpressionEntry {
+  // StatementId the Watch Expression is tied to
+  int32 statement_id = 1;
+
+  // Trace Value Expression evaluated on each TraceHit (e.g. "payload.Items[2].Name")
+  // A root variable is expressed as the expression "payload"
+  string expression = 2;
+
+  // How much of the expression's value to copy on each hit. A missing number is the Watch Expression default (summary only. The debuggee fills it in)
+  TraceValueExtent extent = 3;
+
+  // Step limit (same meaning as InspectRequestMessage.steps). The default if absent (the debuggee fills it in)
+  optional int32 steps = 4;
+}
+
+message WaitPointEntry {
+  // StatementId the WaitPoint is tied to
+  int32 statement_id = 1;
+
+  // Milliseconds of a finite Wait (0 when infinite = true)
+  // The limit is already validated on the debugger side, and the debuggee applies it as is
+  int32 wait_ms = 2;
+
+  // Infinite thread gate ("infinite" in the configuration file)
+  bool infinite = 3;
+}
+
+// ========================================
+// Applied report
+// Debuggee → debugger (asynchronous notification per build, after an ObservationConfigurationMessage has been applied)
+// ========================================
+
+enum TraceValueExpressionCompilationStatus {
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_UNSPECIFIED = 0;
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_ACCEPTED = 1;
+  // Parsing the expression string failed
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_PARSE_ERROR = 2;
+  // 3 is a retired number (rejection by read-only validation. There is no validation that restricts expressions)
+  reserved 3;
+  // A referenced variable does not exist in Locals
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_UNKNOWN_VARIABLE = 4;
+  // The static type of a variable, or a type name written in the expression (new / cast), cannot be resolved to a Type
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_TYPE_UNRESOLVED = 5;
+  // Any other compilation failure
+  TRACE_VALUE_EXPRESSION_COMPILATION_STATUS_ERROR = 6;
+}
+
+message ObservationConfigurationAppliedMessage {
+  // Build-specific ID of the project it belongs to (16 bytes)
+  bytes build_id = 1;
+
+  // Acceptance / rejection result per Watch Expression entry in the applied snapshot
+  repeated TraceValueExpressionCompilationResult watch_expression_results = 2;
+
+  // Echo of the applied ObservationConfigurationMessage.revision
+  int64 revision = 3;
+
+  // The TickSeq the debuggee last numbered at the time it finished applying (0 if there is none yet).
+  // Records of ticks after this were taken with the configuration of this version or later (a guide. Within the boundary tick they are mixed)
+  uint64 applied_tick_seq = 4;
+}
+
+message TraceValueExpressionCompilationResult {
+  // StatementId of the entry
+  int32 statement_id = 1;
+
+  // Trace Value Expression of the entry (the expression string as sent in the configuration)
+  string expression = 2;
+
+  // Status of the acceptance / rejection result
+  TraceValueExpressionCompilationStatus status = 3;
+
+  // Summary for display when status is not accepted
+  string error_summary = 4;
+}
+
+// ========================================
+// Inspect request / response
+// ========================================
+
+message InspectRequestMessage {
+  // ID for request/response correlation, generated on the debugger side
+  string request_id = 1;
+
+  // Build-specific ID of the target project (16 bytes)
+  bytes build_id = 2;
+
+  // StatementId of the TraceHit that is the starting point of the Inspect
+  int32 statement_id = 3;
+
+  // Trace Value Expression to evaluate only once.
+  string expression = 4;
+
+  // How much of the value to copy. A missing number is the Inspect default (the debuggee fills it in)
+  TraceValueExtent extent = 5;
+
+  // Step limit: how many steps one evaluation may advance through sequences passed to System.Linq.Enumerable. The default if absent (the debuggee fills it in)
+  optional int32 steps = 6;
+}
+
+// Trace Value Extent: how much of the value the expression refers to is copied. The limits are already validated on the debugger side.
+// The defaults for missing numbers differ per entry point (Inspect: 1 level of members, 100 elements for a sequence with a count. Watch Expression: summary only)
+message TraceValueExtent {
+  // How many levels of members to copy (listing elements does not count as a level)
+  optional int32 depth = 1;
+
+  // How many elements to copy from the head of the sequence the expression refers to. If written, a sequence without a count is also enumerated
+  optional int32 elements = 2;
+
+  // How many characters to copy of the string or summary of the value the expression refers to
+  optional int32 chars = 3;
+}
+
+enum InspectResponseStatus {
+  INSPECT_RESPONSE_STATUS_UNSPECIFIED = 0;
+  INSPECT_RESPONSE_STATUS_SUCCESS = 1;
+  INSPECT_RESPONSE_STATUS_PROJECT_RUNTIME_NOT_FOUND = 2;
+  INSPECT_RESPONSE_STATUS_CACHE_MISS = 3;
+  INSPECT_RESPONSE_STATUS_ERROR = 4;
+  // The Capture Context could not start the evaluation callback within the start timeout (not an abort of an evaluation already started)
+  INSPECT_RESPONSE_STATUS_EVALUATION_TIMED_OUT = 5;
+  // The Inspect execution slots in the debuggee were full (not put in a wait queue. The debugger can retry)
+  INSPECT_RESPONSE_STATUS_EVALUATION_BUSY = 6;
+}
+
+message InspectResponseMessage {
+  // Same value as InspectRequestMessage.request_id
+  string request_id = 1;
+
+  // Build-specific ID of the target project (16 bytes)
+  bytes build_id = 2;
+
+  // StatementId of the TraceHit that was the starting point of the Inspect
+  int32 statement_id = 3;
+
+  // Trace Value Expression specified in the request
+  string expression = 4;
+
+  // Result status of the Inspect processing
+  InspectResponseStatus status = 5;
+
+  // Summary for display when status is not success
+  string error_summary = 6;
+
+  // Acceptance / rejection result when the expression was compiled. Not set for a failure before the request was resolved.
+  TraceValueExpressionCompilationResult compilation_result = 7;
+
+  // Node of the evaluated target itself. Set after compilation succeeds, and includes children according to extent.
+  VariableNode result = 8;
+
+  // Extent actually used (with the numbers missing in the request filled in). Set only when evaluated
+  TraceValueExtent extent = 9;
+
+  // Time spent evaluating the expression and copying the value (nanoseconds. Excludes compiling the expression and waiting for the execution context). Set only when evaluated
+  optional int64 elapsed_nanos = 10;
+}
+
+// ========================================
+// VariableNode
+// ========================================
+
+enum VariableKind {
+  VARIABLE_KIND_UNSPECIFIED = 0;
+  VARIABLE_KIND_NULL = 1;
+  VARIABLE_KIND_PRIMITIVE = 2;
+  VARIABLE_KIND_STRING = 3;
+  VARIABLE_KIND_OBJECT = 4;
+  // Result of an expression that returns no value (a void method call)
+  VARIABLE_KIND_VOID = 5;
+}
+
+// Status of the evaluation result of a Trace Value Expression.
+// Anything other than Ok represents "cannot be evaluated" (with a reason). "The value is null" is Ok + VariableKind.NULL and is not a failure to evaluate.
+enum EvaluationStatus {
+  EVALUATION_STATUS_UNSPECIFIED = 0;
+  // Evaluation succeeded (including when the value is null)
+  EVALUATION_STATUS_OK = 1;
+  // Cannot be evaluated because an intermediate step of the expression is null
+  EVALUATION_STATUS_INTERMEDIATE_NULL = 2;
+  // Cannot be evaluated because the key of a dictionary or similar does not exist
+  EVALUATION_STATUS_KEY_NOT_FOUND = 3;
+  // Cannot be evaluated because the index is out of range
+  EVALUATION_STATUS_INDEX_OUT_OF_RANGE = 4;
+  // Cannot be evaluated because a member getter, indexer or similar threw an exception
+  EVALUATION_STATUS_EVALUATION_THREW = 5;
+  // Cannot be evaluated because the evaluation exceeded the step limit (steps)
+  EVALUATION_STATUS_STEP_LIMIT_REACHED = 6;
+}
+
+message VariableNode {
+  // Variable name, or member / element name. The expression string for a Watch Expression evaluation result node
+  string name = 1;
+
+  // Runtime type name
+  string type_name = 2;
+
+  // Summary for display
+  string summary = 3;
+
+  // Minimal classification such as Null / Primitive / String / Object
+  VariableKind kind = 4;
+
+  // Child nodes. Members and elements copied according to extent (InspectResponse, and values of a Watch Expression with an extent written). Locals have no children
+  repeated VariableNode children = 5;
+
+  // Status of the evaluation result. Distinguishes "the value is null" from "cannot be evaluated (+ reason)". Details of a failure to evaluate go in summary
+  EvaluationStatus evaluation_status = 6;
+
+  // 7 is not used (reusing the number would read values from an old sender with a different meaning)
+  reserved 7;
+  reserved "evaluation_detail";
+
+  // Whether it is a non-public member (only children of an expansion have it. The UI groups them under "Non-Public members"). The default is public
+  bool non_public = 8;
+
+  // The type to cast this node's expression to in the expression of a needs_cast child (in the form that goes as is into the cast parentheses: a C# type name, or a string literal of a CLR type name).
+  // Present only when the static type and the actual type differ and some child needs a cast. The default is empty
+  string child_cast_type_name = 9;
+
+  // A child of an expansion that cannot be bound to the same member by the static type of the parent's expression. The UI builds the child's expression by casting the parent's expression with child_cast_type_name
+  bool needs_cast = 10;
+
+  // Present only when this value is a sequence (array, collection, iterator). If elements were copied, children are elements only (members are not mixed in)
+  SequenceState sequence = 11;
+
+  // The name of a sequence element becomes the expression of that element when appended to the parent's expression ([2] and ["k"] as is, ElementAt(2) joined with .)
+  reserved 12;
+  reserved "unaddressable";
+
+  // The original length (characters) when summary was cut by the chars of extent. Only the value the expression refers to has it
+  optional int32 length = 13;
+
+  // The limit on the number of nodes for one value was reached, and nothing below this node was copied
+  bool node_limit = 14;
+}
+
+enum SequenceStatus {
+  SEQUENCE_STATUS_UNSPECIFIED = 0;
+  // A sequence, but its elements were not copied
+  SEQUENCE_STATUS_NOT_TAKEN = 1;
+  // Elements were copied (children are the elements)
+  SEQUENCE_STATUS_TAKEN = 2;
+  // Enumeration threw an exception (what could be copied remains in children)
+  SEQUENCE_STATUS_THREW = 3;
+}
+
+// State of a value viewed as a sequence
+message SequenceState {
+  SequenceStatus status = 1;
+
+  // Total count. Only a sequence with a count and a sequence copied to the end have it
+  optional int64 count = 2;
+
+  // There are more elements after those copied
+  bool more = 3;
+
+  // Reason when status is threw (the exception type and which element it was)
+  string detail = 4;
+}

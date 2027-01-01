@@ -1,0 +1,42 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Starts even if the user's PC does not have .NET 10 and has only a newer version (.NET 11 is not confirmed: B264) -->
+    <RollForward>Major</RollForward>
+    <!-- The process runs once per build and ends in seconds, so the profile that tiered PGO collects is never used and only its instrumentation is paid for -->
+    <TieredPGO>false</TieredPGO>
+    <!-- Published twice: as IL that `dotnet` runs on any OS (the callers pass PublishAot=false), and compiled ahead of time for the
+         OS and CPU listed here (publish with -r). The ahead-of-time build skips the JIT, which is most of the time on a small project.
+         Declared here, not passed at publish, so that restore and the lock cover both and the build reports code that needs reflection -->
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <!-- The same culture-independent behavior in both builds; the ahead-of-time build would otherwise need ICU installed on Linux -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Report each trim / AOT warning with its place instead of one line per assembly (the build check reads them) -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Fixtures" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Unit" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Architecture" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.3" />
+    <!-- Applying side of the IL engine (rewriting). Reading (planning) is the inbox System.Reflection.Metadata -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+	
+  <ItemGroup>
+    <ProjectReference Include="..\Protocol\RealtimeDebugger.Protocol.csproj" />
+  </ItemGroup>
+
+</Project>

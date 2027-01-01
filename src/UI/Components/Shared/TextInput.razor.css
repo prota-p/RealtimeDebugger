@@ -1,0 +1,22 @@
+/* Appearance of the input. By default it fills the parent's flex row; where the parent wants to decide the width, it is received through --text-input-flex (an inherited variable) and the size attribute. */
+
+.text-input {
+    flex: var(--text-input-flex, 1 1 auto);
+    min-width: var(--text-input-min-width, 0);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border);
+    background-color: var(--bg-input);
+    color: var(--fg);
+    font: inherit;
+}
+
+/* Unreadable text (out of range, etc.). The border tells that committing it has no effect (the reason is in the hover of the input). */
+.text-input[aria-invalid="true"] {
+    border-color: var(--danger);
+}
+
+/* A read-only input keeps the pane background with no border, to differ from a writable one (the input background is the mark of "writable"). */
+.text-input[readonly] {
+    border-color: transparent;
+    background-color: var(--bg);
+}

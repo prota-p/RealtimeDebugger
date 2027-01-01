@@ -1,0 +1,51 @@
+{
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+  "projectStableKey": "src/Shop.Core",
+  "statements": [
+    {
+      "statementId": 0,
+      "file": "Orders/Checkout.cs",
+      "method": "Shop.Core.Checkout.Submit(Order)",
+      "span": {
+        "startLine": 40,
+        "startColumn": 9,
+        "endLine": 40,
+        "endColumn": 31
+      },
+      "locals": [
+        {
+          "name": "order",
+          "staticType": "Shop.Order"
+        },
+        {
+          "name": "item",
+          "staticType": null
+        }
+      ],
+      "focusLink": "http://localhost:5050/?run=aaaaaaaa\u0026statement=0"
+    },
+    {
+      "statementId": 1,
+      "file": "Orders/Checkout.cs",
+      "method": "Shop.Core.Checkout.Submit(Order)",
+      "span": {
+        "startLine": 41,
+        "startColumn": 9,
+        "endLine": 41,
+        "endColumn": 31
+      },
+      "locals": [
+        {
+          "name": "order",
+          "staticType": "Shop.Order"
+        },
+        {
+          "name": "item",
+          "staticType": null
+        }
+      ],
+      "focusLink": null
+    }
+  ]
+}

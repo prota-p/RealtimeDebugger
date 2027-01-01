@@ -1,0 +1,173 @@
+@* `Screen`: draws the as-of `Screenshot Frame` at the tick of the Focus fitted to the pane (never enlarged), together with the tick and the real time of capture.
+   Only asks the Read Port for "the screen at tick T"; following a seek rides on Focus changes (no new Policy. ui/overview.md「プラグインの拡張点」).
+   Shows the screen regardless of where to read and the position in time. While there is no screen in LIVE, shows the capture state folded from the `Screenshot Coverage` of the focused run in one line.
+   The reason for having no screen is a blank in the facts, and is shown as an empty state (not added to counts. ui/problems.md「問題の表示」). *@
+@implements IDisposable
+@using RealtimeDebugger.Observation.Public.Screenshots
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IUiText UiText
+@inject ILogger<ScreenshotPane> Log
+
+<div class="screenshot-pane"
+     data-pane-content="Screen"
+     data-screenshot-state="@DataValue.Of(_detail.State)"
+     data-screenshot-tick="@_detail.TickSeq">
+    @if (_detail.UnreadableLines > 0)
+    {
+        @* The index has unreadable lines (Recording). The answers for ranges and as-of may differ by those lines. *@
+        <NoticeBar Kind="screenshotIndexUnreadableLines" Text="@UiText.ScreenshotUnreadableLines(_detail.UnreadableLines)" />
+    }
+    @if (_detail is { ImageDataUri: { } image, TickSeq: { } tickSeq, At: { } at })
+    {
+        @* At the head of the content, the same camera mark as for capturing (`Always` of the observation sets). *@
+        <div class="screenshot-caption"><Icon Name="IconName.Camera" /> <span>@UiText.ScreenshotFrameLabel(tickSeq, at)</span></div>
+        <img class="screenshot-image" src="@image" alt="@UiText.ScreenshotImageAlt" />
+    }
+    else
+    {
+        <EmptyState Message="@EmptyMessage" Icon="IconName.Camera" />
+    }
+</div>
+
+@code {
+    /// <summary>Where to read (mode, Recording), the run and tick to ask for there, and whether viewing latest in LIVE. While it is the same, the Read Port is not called.</summary>
+    private readonly record struct ReadKey(FocusMode Mode, string? RecordingId, Guid? RunId, ulong? TickSeq, bool IsLatest);
+
+    /// <summary>Interval for asking for the screen again while viewing latest in LIVE (number of ticks. Nominally 0.5 seconds). The Read Port reads one full-size image from disk on every call.</summary>
+    private const ulong LatestRefreshTicks = 5;
+
+    private RenderScheduler _render = default!;
+
+    private ScreenshotDetail _detail = ScreenshotProjection.NoRunInLive;
+
+    // A live run keeps ticking while a past tick is viewed, and its notifications cause re-renders, but the screen at the tick of the Focus does not change by that.
+    // The data URI of one full-size image is tens of KB, so it is not assembled again while the key is the same.
+    private ReadKey? _readKey;
+
+    // The answer for the screen at tick T (null while in LIVE with nothing to ask), and whether that is what is shown now.
+    private ScreenshotDetail? _frame;
+    private bool _showsFrame;
+
+    /// <summary>The capture state (while there is no screen in LIVE), or the reason there is no screen at the viewed tick. Both are shown in the same empty state, as a blank in the facts.</summary>
+    private string EmptyMessage => _detail.State switch
+    {
+        ScreenshotState.Capturing => UiText.ScreenshotCapturing(_detail.TargetTitle),
+        ScreenshotState.Minimized => UiText.ScreenshotMinimized(_detail.TargetTitle),
+        ScreenshotState.Invalid => UiText.ScreenshotInvalid,
+        ScreenshotState.NoIntent => UiText.ScreenshotNoIntent,
+        ScreenshotState.NoRun => UiText.ScreenshotNoRun,
+        // `notCovered` is a word shared by two contexts (capture state = not capturing now / screen at a tick = the tick is outside the ranges).
+        ScreenshotState.NotCovered => _showsFrame ? UiText.ScreenshotNotCovered : UiText.ScreenshotNoWindow,
+        ScreenshotState.BeforeFirst => UiText.ScreenshotBeforeFirst,
+        ScreenshotState.Unreadable => UiText.ScreenshotUnreadable,
+        ScreenshotState.Unavailable => UiText.ScreenshotUnavailable(_detail.Availability ?? ScreenshotCaptureAvailability.NotSupported),
+        _ => UiText.ScreenshotNotIncluded,
+    };
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Rebuild();
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged() => _render.Request();
+
+    private void Render()
+    {
+        if (Rebuild())
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Asks the Read Port again if the Focus has changed.</summary>
+    /// <remarks>
+    /// The screen at the viewed tick is not asked for again while the key is the same, and not assembled again if the answer is the same image (the data URI of one full-size image is tens of KB).
+    /// The capture state (while there is no screen in LIVE) has no image and moves even if the Focus does not change, so it is folded every time, and a change in the result decides the re-render.
+    /// </remarks>
+    /// <returns>Whether the displayed content changed.</returns>
+    private bool Rebuild()
+    {
+        var key = CurrentKey();
+        if (_readKey != key)
+        {
+            _readKey = key;
+
+            // While there is no focused run or no readable range, there is nothing to ask. Never say "this Recording has no screen" (in LIVE, the capture state tells it)
+            _frame = key is { RunId: not null, TickSeq: not null } ? ScreenshotProjection.Detail(ScreenshotAt(key), _frame)
+                : key.Mode == FocusMode.Recording ? new ScreenshotDetail(ScreenshotState.NoRun, null, null, null)
+                : null;
+        }
+
+        var showsFrame = _frame is not null && ShowsFrame(key, _frame.State);
+        var next = showsFrame ? _frame! : LiveDetail();
+        if (_detail == next && _showsFrame == showsFrame)
+        {
+            return false;
+        }
+
+        _detail = next;
+        _showsFrame = showsFrame;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether to show the answer for the screen at tick T (if not, the capture state tells it). Always shown for a Recording. In LIVE, not shown if there is no history at all.
+    /// While viewing latest, not captured and before the window are not shown either (tells why it is not capturing now). Being unreadable is never hidden.
+    /// </summary>
+    private static bool ShowsFrame(ReadKey key, ScreenshotState state) =>
+        key.Mode == FocusMode.Recording
+        || state is ScreenshotState.Frame or ScreenshotState.Unreadable
+        || (!key.IsLatest && state != ScreenshotState.NotIncluded);
+
+    /// <summary>The live capture state. Folds the `Screenshot Coverage` of the focused run (run × project × entry) to the run dimension.</summary>
+    /// <remarks>If the intent is on a project outside this run, there is no coverage at all, and it becomes "no intent".</remarks>
+    private ScreenshotDetail LiveDetail()
+        => Focus.RunId is { } runId && Store.FindRun(runId) is { } run
+            ? ScreenshotProjection.Live(run.ScreenshotCoverage.Values, Store.ScreenshotCaptureAvailability)
+            : ScreenshotProjection.NoRunInLive;
+
+    /// <summary>Where to read, and the tick to ask for. While viewing latest in LIVE, asking again is thinned to every <see cref="LatestRefreshTicks"/>.</summary>
+    /// <remarks>
+    /// The tick of the Focus is fitted in the readable range by the same rule as the `Seek Policy` (null = the end of the recording).
+    /// `Screenshot` is a fact of the run dimension, so it must not depend on whether the project snapshot (<c>RunState.TickSeq</c>) could be set.
+    /// </remarks>
+    private ReadKey CurrentKey()
+    {
+        var isLatest = Focus.Mode == FocusMode.Live && !Focus.IsPinned;
+        if (Focus.RunId is not { } runId)
+        {
+            return new ReadKey(Focus.Mode, Focus.RecordingId, RunId: null, TickSeq: null, isLatest);
+        }
+
+        var range = FocusRuns.Of(Store, Focus).TickRangeOf(runId);
+        var tick = range is { } window ? SeekPolicy.Clamp(Focus.TickSeq, window.From, window.To) : (ulong?)null;
+
+        // When the run ends, ask once more at the last tick (no later tick comes).
+        if (isLatest && tick is { } latest
+            && _readKey is { IsLatest: true, RecordingId: null, TickSeq: { } asked } previous && previous.RunId == runId
+            && latest >= asked && latest - asked < LatestRefreshTicks
+            && Store.FindRun(runId) is { IsRunning: true })
+        {
+            tick = asked;
+        }
+
+        return new ReadKey(Focus.Mode, Focus.RecordingId, runId, tick, isLatest);
+    }
+
+    /// <summary>The screen of the focused run at tick T (call only when there are a run and a recorded range).</summary>
+    private ScreenshotAsOf ScreenshotAt(ReadKey key) =>
+        FocusRuns.Of(Store, Focus).GetScreenshotAt(key.RunId!.Value, key.TickSeq!.Value);
+}

@@ -1,0 +1,6 @@
+{
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "project": "src/Shop.Core",
+  "statementId": 12,
+  "expression": "new Shop.Money(order.Total).Amount"
+}

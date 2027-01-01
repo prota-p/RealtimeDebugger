@@ -1,0 +1,74 @@
+@* The surface for the view options popover (one per window. The `⋯` of headings in coding-standards-ui.md「狭い画面の決まり」). `⋯` in a pane heading and right-click on a column heading of the Trace Log ask for the same popover here.
+   A popover without a backdrop: a click takes effect at once and it stays open (closes by clicking outside or Esc). ViewOptions holds the values, and panes read from it and re-render.
+   Separate from the surface for Object Operations (OperationSurfacePane), because the role differs (this one only changes how things are shown, and makes no requests). *@
+@implements IDisposable
+@inject ViewOptions Options
+@inject IUiText UiText
+
+@if (Options.Chooser is { } chooser)
+{
+    <Popover Label="@UiText.ViewOptionsLabel" X="chooser.X" Y="chooser.Y" data-view-options="@DataValue.Of(chooser.Pane)" OnDismiss="Options.CloseChooser">
+        <div class="view-options">
+            @if (chooser.Pane == PaneSlot.Code)
+            {
+                <div class="view-option" data-view-option="inlineValues">
+                    <span class="view-option-name">@UiText.InlineValuesName</span>
+                    <SegmentedChoice TValue="bool"
+                                     Options="InlineValueModes"
+                                     Value="Options.Current.CodeInlineValues"
+                                     Label="InlineValueModeLabel"
+                                     OptionAttributes="InlineValueModeAttributes"
+                                     OnSelect="on => Options.Update(values => values with { CodeInlineValues = on })" />
+                </div>
+            }
+            else
+            {
+                var view = Options.Current.TraceLog.Current;
+                @* The order itself is chosen in the bar of the Trace Log, not here. The columns are those of the current order (tree, time order). Place and Values cannot be removed, so they are not shown. *@
+                <div class="view-option" data-view-option="columns">
+                    <span class="view-option-name">@UiText.ViewOptionColumnsName</span>
+                    <span class="view-option-columns">
+                        @foreach (var column in TraceLogOrderView.Optional)
+                        {
+                            <ToggleButton On="view.Shows(column)" data-column-choice="@DataValue.Of(column)" title="@UiText.TraceLogColumnChoiceTooltip(column, view.Shows(column))" OnToggle="() => ToggleColumn(column)">@UiText.TraceLogColumnName(column)</ToggleButton>
+                        }
+                    </span>
+                </div>
+                @if (view.PlaceWidth.IsFixed)
+                {
+                    <MenuItem data-view-action="autoFitPlaceWidth" title="@UiText.TraceLogAutoFitPlaceWidthTooltip" OnClick="AutoFitPlaceWidth">@UiText.TraceLogAutoFitPlaceWidth</MenuItem>
+                }
+            }
+        </div>
+    </Popover>
+}
+
+@code {
+    private static readonly bool[] InlineValueModes = [false, true];
+
+    protected override void OnInitialized()
+    {
+        Options.Changed += OnChanged;
+        Options.ChooserChanged += OnChanged;
+    }
+
+    public void Dispose()
+    {
+        Options.Changed -= OnChanged;
+        Options.ChooserChanged -= OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void ToggleColumn(TraceLogColumn column) =>
+        Options.Update(values => values with { TraceLog = values.TraceLog.WithCurrent(values.TraceLog.Current.Toggle(column)) });
+
+    // Returns the width to auto. The Trace Log pane, which knows the rows, does the refitting to the content.
+    private void AutoFitPlaceWidth() =>
+        Options.Update(values => values with { TraceLog = values.TraceLog.WithCurrent(values.TraceLog.Current with { PlaceWidth = values.TraceLog.Current.PlaceWidth.Auto() }) });
+
+    private string InlineValueModeLabel(bool on) => on ? UiText.InlineValuesOn : UiText.InlineValuesOff;
+
+    private IReadOnlyDictionary<string, object> InlineValueModeAttributes(bool on) =>
+        new Dictionary<string, object> { ["data-inline-values-option"] = on ? "on" : "off", ["title"] = UiText.InlineValuesChoiceTooltip(on) };
+}

@@ -1,0 +1,415 @@
+@* Value tree. Draws one level of the given nodes, and draws the children of expanded nodes by recursion into itself. The pane owns all of the expansion state, the source of children (recorded / live) and the evaluation state, and this part only asks.
+   The pane draws group headings (the one expression mark is there). Root rows always reserve the place of the mark's width, to align the positions of names.
+   The one row "read members now" tells the boundary between recorded values and values read later (ui/overview.md「Values の意味論」), and shows the mark for a value read now and the time it was read.
+   Each row read later has no mark, and the time it was read is in the hover (the root of a free expression has the mark). Children of a sequence are elements → status row (count input and `Read`) → `Raw view`. *@
+@using RealtimeDebugger.Observation.Domain.Models.Trace
+@using RealtimeDebugger.Observation.Public.TraceValueExpressions
+
+@for (var index = 0; index < Nodes.Count; index++)
+{
+    var node = Nodes[index];
+    if (node.SequenceRow is { } sequence)
+    {
+        @StatusRowOf(node, sequence)
+        continue;
+    }
+
+    var isReadEntry = node.IsLiveBoundary || (node.Source == ValueSource.Live && Depth == 0);
+    // A node rejected by compile has neither value nor children (only the mark).
+    var canExpand = node.Feedback is null && CanExpand(node);
+    var expanded = canExpand && IsExpanded(node.Expression);
+    // Reason of the row (compile rejection, exception of a getter read later, unreadable boundary row, difference from the current set). If none, the time a row read later was read.
+    // Also added to the full text hover of each field that may be cut (because the title of a field hides the title of the row).
+    var reason = node.Feedback is { } rejected ? FeedbackText?.Invoke(rejected)
+        : node.IsLiveBoundary ? (canExpand ? LiveBoundaryTooltip : LiveBoundaryDisabledText)
+        : node.IsRawView ? RowTexts?.RawViewTooltip
+        : node.IsLiveGetterFailure ? GetterFailureText
+        : node.WatchGap is { } reasonGap ? WatchGapTooltip?.Invoke(reasonGap)
+        : null;
+    var note = reason ?? (node.Source == ValueSource.Live && node.EvaluatedAt is { } evaluatedAt ? EvaluatedAtText?.Invoke(evaluatedAt) : null);
+    <div class="var-row"
+         data-var-name="@node.Node.Name"
+         data-var-expr="@(node.IsNonPublicGroup || node.IsLiveBoundary || node.IsRawView ? null : node.Expression)"
+         data-var-group="@(node.IsNonPublicGroup ? "non-public" : node.IsLiveBoundary ? "live-boundary" : node.IsRawView ? "raw-view" : null)"
+         data-origin="@DataValue.Of(node.Origin)"
+         data-source="@(node.Source == ValueSource.Live ? "live" : "recorded")"
+         data-before-hit="@(node.IsBeforeHit ? "true" : null)"
+         data-watch-gap="@(node.WatchGap is { } gap ? DataValue.Of(gap) : null)"
+         data-var-kind="@DataValue.Of(node.Node.Kind)"
+         data-eval-status="@DataValue.Of(node.Node.EvaluationStatus)"
+         data-feedback="@(node.Feedback is { } feedback ? DataValue.Of(feedback.Status) : null)"
+         data-getter-failed="@(node.IsLiveGetterFailure ? "true" : null)"
+         title="@note"
+         data-depth="@Depth"
+         data-expanded="@(canExpand ? (expanded ? "true" : "false") : null)"
+         data-selected="@(node.Expression == SelectedExpression ? "true" : "false")"
+         data-op-target="@(IsTarget(node) ? (node.IsEditable ? "expression" : "value") : null)"
+         style="--depth: @Depth"
+         @onclick="() => OnSelect.InvokeAsync(node)"
+         @oncontextmenu="args => IsTarget(node) ? OnMenu.InvokeAsync(new ValueMenu(node, args.ClientX, args.ClientY)) : Task.CompletedTask">
+        <IconButton Size="IconButtonSize.Row"
+                    data-row-action="expand"
+                    disabled="@(!canExpand)"
+                    StopPropagation="true"
+                    OnClick="() => OnToggle.InvokeAsync(node)">
+            @if (canExpand)
+            {
+                <Icon Name="@(expanded ? IconName.ChevronDown : IconName.ChevronRight)" />
+            }
+        </IconButton>
+        @* Mark (unclickable): the root level always reserves the place of the mark's width (a free expression has the mark for a value read now). A boundary row has the mark for a value read now before the text. *@
+        @if (Depth == 0 || node.IsLiveBoundary)
+        {
+            <span class="var-mark">
+                @if (isReadEntry)
+                {
+                    <span class="var-live" data-live title="@ReadTitle(node)"><ObservationMark Kind="ObservationMarkKind.Read" Label="@ReadTitle(node)" /></span>
+                }
+            </span>
+        }
+        @* An expression is shown by its short name, and the full text is read in the hover (coding-standards-ui.md「狭い画面の決まり」). An expression of the current set is edited in place by double-clicking the name. *@
+        @if (node.IsEditable && node.Expression == EditingExpression)
+        {
+            <TextInput @ref="_editInput"
+                       data-row-edit
+                       StopPropagation="true"
+                       Value="@EditDraft"
+                       ValueChanged="draft => OnEditDraftChanged.InvokeAsync(draft ?? string.Empty)"
+                       OnCommit="() => OnCommitEdit.InvokeAsync(node)"
+                       OnCancel="OnCancelEdit" />
+        }
+        else
+        {
+            <span class="var-name"
+                  title="@WithReason(node.ShortName == node.Node.Name ? node.Node.Name : node.Expression, note)"
+                  @ondblclick="() => node.IsEditable ? OnStartEdit.InvokeAsync(node) : Task.CompletedTask">@node.ShortName</span>
+        }
+        @* Mark of an expression with a written extent (records more than the summary). What and how much is in the hover. *@
+        @if (Depth == 0 && ExtentMarkOf(node) is { } extent)
+        {
+            <span class="var-extent" data-extent title="@extent"><Icon Name="IconName.Layers" Label="@extent" /></span>
+        }
+        @* Once read, a boundary row has the time it was read after the text, joined by `·`. *@
+        @if (node.IsLiveBoundary && node.EvaluatedAt is { } readAt && ClockText is not null)
+        {
+            <span class="var-read-at" data-read-at>· @ClockText(readAt)</span>
+        }
+        @* An entry of read values has the evaluation time of that read (only when the response has the time). *@
+        @if (isReadEntry && ElapsedText is not null && ElapsedOf(node) is { } elapsed)
+        {
+            <span class="var-read-at" data-elapsed-micros="@elapsed" title="@ElapsedTooltip">@ElapsedText(elapsed)</span>
+        }
+        @* The type name is shown short, and the full name is in the hover. *@
+        <span class="var-type" title="@WithReason(node.Node.TypeName, note)">@TypeNameText.Short(node.Node.TypeName)</span>
+        <span class="var-summary" title="@WithReason(node.Node.Summary, note)">@(node.IsBeforeHit ? BeforeHitText : TypeNameText.ShortSummary(node.Node))</span>
+        @if (node.WatchGap is { } notedGap && WatchGapNote is not null)
+        {
+            <span class="var-watch-note" data-watch-gap-note title="@note">@WatchGapNote(notedGap)</span>
+        }
+        @if (node.IsLiveBoundary && node.EvaluatedAt is not null && OnReread.HasDelegate)
+        {
+            <ToolButton data-row-action="reread"
+                        disabled="@(!CanReread || IsPending(node))"
+                        title="@RereadTooltip"
+                        StopPropagation="true"
+                        OnClick="() => OnReread.InvokeAsync(node)">@RereadLabel</ToolButton>
+        }
+        @* The end of the row has only `⋯` = the operation menu of the value (the same as right-click. Adding as an expression is also in the menu). For a row of a current set expression, the value section follows the expression menu. *@
+        @if (IsTarget(node))
+        {
+            <IconButton Size="IconButtonSize.Row"
+                        data-row-action="more"
+                        title="@MoreTooltip"
+                        StopPropagation="true"
+                        OnClick="args => OnMenu.InvokeAsync(new ValueMenu(node, args.ClientX, args.ClientY))">
+                <Icon Name="IconName.Ellipsis" Label="@MoreTooltip" />
+            </IconButton>
+        }
+    </div>
+    @if (expanded)
+    {
+        @if (IsPending(node))
+        {
+            <div class="var-status" data-inspect-status="pending" style="--depth: @(Depth + 1)">@PendingText</div>
+        }
+        else if (StatusOf(node) is { } status)
+        {
+            <div class="var-status" data-inspect-status="failed" style="--depth: @(Depth + 1)">@status</div>
+        }
+        <VariableTreeView Nodes="ChildrenOf(node)"
+                          Depth="Depth + 1"
+                          IsExpanded="IsExpanded"
+                          ChildrenOf="ChildrenOf"
+                          CanExpand="CanExpand"
+                          IsPending="IsPending"
+                          StatusOf="StatusOf"
+                          PendingText="@PendingText"
+                          ReadMarkLabel="@ReadMarkLabel"
+                          ClockText="ClockText"
+                          EvaluatedAtText="EvaluatedAtText"
+                          ElapsedOf="ElapsedOf"
+                          ElapsedText="ElapsedText"
+                          ElapsedTooltip="@ElapsedTooltip"
+                          FeedbackText="FeedbackText"
+                          GetterFailureText="@GetterFailureText"
+                          LiveBoundaryTooltip="@LiveBoundaryTooltip"
+                          LiveBoundaryDisabledText="@LiveBoundaryDisabledText"
+                          BeforeHitText="@BeforeHitText"
+                          RereadLabel="@RereadLabel"
+                          RereadTooltip="@RereadTooltip"
+                          CanReread="CanReread"
+                          SelectedExpression="@SelectedExpression"
+                          OnToggle="OnToggle"
+                          OnSelect="OnSelect"
+                          OnReread="OnReread"
+                          MoreTooltip="@MoreTooltip"
+                          OnMenu="OnMenu"
+                          EditingExpression="@EditingExpression"
+                          EditDraft="@EditDraft"
+                          OnStartEdit="OnStartEdit"
+                          OnEditDraftChanged="OnEditDraftChanged"
+                          OnCommitEdit="OnCommitEdit"
+                          OnCancelEdit="OnCancelEdit"
+                          RowTexts="RowTexts"
+                          CountDraftOf="CountDraftOf"
+                          CanReadElements="CanReadElements"
+                          OnCountDraftChanged="OnCountDraftChanged"
+                          OnReadElements="OnReadElements" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ValueNode> Nodes { get; set; } = [];
+
+    [Parameter]
+    public int Depth { get; set; }
+
+    /// <summary>Whether the node of the expression is expanded (local state of the pane).</summary>
+    [Parameter, EditorRequired]
+    public Func<string, bool> IsExpanded { get; set; } = _ => false;
+
+    /// <summary>Children of the node. The pane decides which to list: recorded children, the boundary row, or live children from Inspect.</summary>
+    [Parameter, EditorRequired]
+    public Func<ValueNode, IReadOnlyList<ValueNode>> ChildrenOf { get; set; } = _ => [];
+
+    [Parameter]
+    public Func<ValueNode, bool> CanExpand { get; set; } = node => node.Node.Children.Count > 0;
+
+    /// <summary>Whether the Inspect of the node is in flight.</summary>
+    [Parameter]
+    public Func<ValueNode, bool> IsPending { get; set; } = _ => false;
+
+    /// <summary>Reason when expanded but no children were obtained (the pane makes the prose). Not shown if null.</summary>
+    [Parameter]
+    public Func<ValueNode, string?> StatusOf { get; set; } = _ => null;
+
+    [Parameter]
+    public string PendingText { get; set; } = string.Empty;
+
+    /// <summary>Screen reader text of the mark for a value read now, at an entry of values read later (boundary row and root of a free expression), when not read yet.</summary>
+    [Parameter]
+    public string ReadMarkLabel { get; set; } = string.Empty;
+
+    /// <summary>The time it was read, added to the text of a boundary row (hours:minutes:seconds).</summary>
+    [Parameter]
+    public Func<DateTimeOffset, string>? ClockText { get; set; }
+
+    /// <summary>Hover of a row read later and of the mark for a value read now (the time it was read).</summary>
+    [Parameter]
+    public Func<DateTimeOffset, string>? EvaluatedAtText { get; set; }
+
+    /// <summary>Evaluation time of that read (microseconds), for an entry of read values (boundary row, root of a free expression). null if none.</summary>
+    [Parameter]
+    public Func<ValueNode, long?> ElapsedOf { get; set; } = _ => null;
+
+    /// <summary>Text of the evaluation time, and its hover (what is included and what is not). Not shown without the text.</summary>
+    [Parameter]
+    public Func<long, string>? ElapsedText { get; set; }
+
+    [Parameter]
+    public string? ElapsedTooltip { get; set; }
+
+    /// <summary>Hover of a node rejected by compile (kind of the result and `ErrorSummary`).</summary>
+    [Parameter]
+    public Func<TraceValueExpressionCompilationResult, string>? FeedbackText { get; set; }
+
+    /// <summary>Hover for when a child read later by Inspect was a getter exception (reason and what can be done).</summary>
+    [Parameter]
+    public string? GetterFailureText { get; set; }
+
+    /// <summary>Hover of a boundary row (above are the values at the hit, below are values read now).</summary>
+    [Parameter]
+    public string? LiveBoundaryTooltip { get; set; }
+
+    /// <summary>Hover for when a boundary row cannot be opened (the run ended).</summary>
+    [Parameter]
+    public string? LiveBoundaryDisabledText { get; set; }
+
+    /// <summary>Text in the value field of a name-only row (no value).</summary>
+    [Parameter]
+    public string BeforeHitText { get; set; } = string.Empty;
+
+    [Parameter]
+    public Func<WatchGap, string>? WatchGapNote { get; set; }
+
+    [Parameter]
+    public Func<WatchGap, string>? WatchGapTooltip { get; set; }
+
+    /// <summary>Label and hover of "reread" of a boundary row. Shown only on a boundary row after it was read.</summary>
+    [Parameter]
+    public string RereadLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? RereadTooltip { get; set; }
+
+    /// <summary>Whether it can be reread now (the run is alive).</summary>
+    [Parameter]
+    public bool CanReread { get; set; }
+
+    /// <summary>Discards the read values under a boundary row and rereads. The button is not shown if this is not passed.</summary>
+    [Parameter]
+    public EventCallback<ValueNode> OnReread { get; set; }
+
+    /// <summary>Expression of the selected node (the pane shows its full text).</summary>
+    [Parameter]
+    public string? SelectedExpression { get; set; }
+
+    [Parameter]
+    public EventCallback<ValueNode> OnToggle { get; set; }
+
+    [Parameter]
+    public EventCallback<ValueNode> OnSelect { get; set; }
+
+    /// <summary>Hover of `⋯` of a value row.</summary>
+    [Parameter]
+    public string? MoreTooltip { get; set; }
+
+    /// <summary>`⋯` and right-click of a value row (the operation menu of the value, at the clicked point). If this is not passed, `⋯` is not shown, and right-click stays the browser's.</summary>
+    [Parameter]
+    public EventCallback<ValueMenu> OnMenu { get; set; }
+
+    public readonly record struct ValueMenu(ValueNode Node, double ClientX, double ClientY);
+
+    /// <summary>The expression being edited in place (local state of the pane). null means not editing.</summary>
+    [Parameter]
+    public string? EditingExpression { get; set; }
+
+    [Parameter]
+    public string EditDraft { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<ValueNode> OnStartEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnEditDraftChanged { get; set; }
+
+    /// <summary>Commit (Enter, left the input). Also called by leaving the input after Enter, so the pane does nothing if not editing.</summary>
+    [Parameter]
+    public EventCallback<ValueNode> OnCommitEdit { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancelEdit { get; set; }
+
+    /// <summary>Hover of the extent mark of a root row (what and how much to record). The mark is not shown if null (the extent is the default, or not an expression).</summary>
+    [Parameter]
+    public Func<ValueNode, string?> ExtentMarkOf { get; set; } = _ => null;
+
+    /// <summary>Texts of sequence status rows, `Raw view`, and rows that no expression can point to.</summary>
+    [Parameter]
+    public ValueTreeRowTexts? RowTexts { get; set; }
+
+    /// <summary>Text of the count input of a status row (local state of the pane). If null, the input and `Read` are not shown (already shown up to the limit readable at one time).</summary>
+    [Parameter]
+    public Func<ValueNode, string?> CountDraftOf { get; set; } = _ => null;
+
+    /// <summary>Whether `Read` of a status row is clickable (the input text is a number in range, it can be read now, and it is not being read).</summary>
+    [Parameter]
+    public Func<ValueNode, bool> CanReadElements { get; set; } = _ => false;
+
+    [Parameter]
+    public EventCallback<CountDraft> OnCountDraftChanged { get; set; }
+
+    /// <summary>`Read` of a status row (also by Enter): writes the count in the input to `elements` and rereads the sequence.</summary>
+    [Parameter]
+    public EventCallback<ValueNode> OnReadElements { get; set; }
+
+    /// <summary>Text typed into the count input of a status row.</summary>
+    public readonly record struct CountDraft(ValueNode Row, string Draft);
+
+    private TextInput? _editInput;
+    private string? _focusedEdit;
+
+    // Sets the keyboard focus only the first time the input is rendered, so that typing can start right away.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_editInput is not null && EditingExpression is not null && _focusedEdit != EditingExpression)
+        {
+            _focusedEdit = EditingExpression;
+            await _editInput.FocusAsync();
+        }
+        else if (EditingExpression is null)
+        {
+            _focusedEdit = null;
+        }
+    }
+
+    // Hover of the mark for a value read now: the time it was read once read, the meaning of the mark if not yet.
+    private string ReadTitle(ValueNode node) =>
+        node.EvaluatedAt is { } at && EvaluatedAtText is not null ? EvaluatedAtText(at) : ReadMarkLabel;
+
+    // Value rows are targets (a row of a current set expression is both an expression and a value). Collapsed groups, boundary rows, reason children and `Raw view` are not values, and rows that no expression can point to have no expression.
+    private bool IsTarget(ValueNode node) => node.IsValue && OnMenu.HasDelegate;
+
+    // An empty field has no hover (the title of the row has the reason of the row).
+    private static string? WithReason(string text, string? reason) =>
+        text.Length == 0 ? null : reason is null ? text : text + "\n" + reason;
+
+    private Task CountKeyDownAsync(ValueNode node, KeyboardEventArgs args) =>
+        args.Key == "Enter" && CanReadElements(node) ? OnReadElements.InvokeAsync(node) : Task.CompletedTask;
+
+    // Status row of a sequence (not a value. Cannot be selected, and has no `⋯`). If enumeration threw, shows the reason in the same form as the failure row of Inspect.
+    // Otherwise, text and the count input + `Read` (once shown up to the limit, no input, and the hover tells the index expression). A recorded sequence has only text (cannot be reread).
+    private RenderFragment StatusRowOf(ValueNode node, SequenceStatusRow sequence)
+    {
+        if (sequence.State.Status == SequenceStatus.Threw)
+        {
+            return @<div class="var-status" data-inspect-status="failed" data-var-group="sequence-status" data-sequence-status="threw" style="--depth: @Depth">@RowTexts?.SequenceThrew(sequence.State.Detail)</div>;
+        }
+
+        var draft = sequence.IsRecorded ? null : CountDraftOf(node);
+        var title = sequence.IsRecorded ? RowTexts?.RecordedTooltip
+            : draft is null ? RowTexts?.AtMaxTooltip
+            : sequence.State.Status == SequenceStatus.NotTaken ? RowTexts?.NotEnumeratedTooltip
+            : null;
+        return @<div class="var-row"
+                     data-var-group="sequence-status"
+                     data-sequence-status="@DataValue.Of(sequence.State.Status)"
+                     data-sequence-shown="@sequence.Shown"
+                     data-sequence-count="@sequence.State.Count"
+                     data-sequence-more="@(sequence.State.More ? "true" : "false")"
+                     data-source="@(sequence.IsRecorded ? "recorded" : "live")"
+                     data-depth="@Depth"
+                     title="@title"
+                     style="--depth: @Depth">
+            <IconButton Size="IconButtonSize.Row" disabled="true" />
+            <span class="var-name">@RowTexts?.SequenceStatus(sequence)</span>
+            @if (draft is not null)
+            {
+                <TextInput data-sequence-count-input
+                           size="5"
+                           title="@RowTexts?.CountTooltip"
+                           StopPropagation="true"
+                           Value="@draft"
+                           ValueChanged="value => OnCountDraftChanged.InvokeAsync(new CountDraft(node, value ?? string.Empty))"
+                           OnKeyDown="args => CountKeyDownAsync(node, args)" />
+                <ToolButton data-row-action="read-elements"
+                            disabled="@(!CanReadElements(node))"
+                            Pending="IsPending(node)"
+                            title="@RowTexts?.ReadTooltip"
+                            StopPropagation="true"
+                            OnClick="() => OnReadElements.InvokeAsync(node)">@RowTexts?.ReadLabel</ToolButton>
+            }
+        </div>;
+    }
+}

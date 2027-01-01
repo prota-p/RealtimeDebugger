@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BlazorWasmSample</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" href="data:," />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">Loading...</div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred. <a href=".">Reload</a>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false"></script>
+    <script>
+        // Instrumentation log (for RTD developers): written to the console of the developer tools only when ?rtdlog=console
+        const rtdLog = new URLSearchParams(location.search).get('rtdlog');
+        Blazor.start({
+            configureRuntime: runtime => {
+                if (rtdLog) {
+                    runtime.withEnvironmentVariable('RTD_INSTRUMENTATION_LOG', rtdLog);
+                }
+            },
+        });
+    </script>
+</body>
+
+</html>

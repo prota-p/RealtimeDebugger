@@ -1,0 +1,135 @@
+@* The seek policy (ui/overview.md「システム起因の関心遷移」, its 「シーク（Seek Policy）」 and 「LIVE で固定が解けるとき」). An "invisible pane" without rendering; the window root draws one per window.
+   The trigger for "the pinned tick (or the run, or where to read) changed → the store (the Viewpoint part) sets the snapshot of the run to tick T", one policy regardless of where to read.
+   SeekPolicy (pure functions) owns the rule for fitting the tick in the range; this holds only "when to evaluate and who rewrites".
+   The store does not subscribe to the Focus (the shared part is one per process, the Focus is per window), so the trigger is on the window side. Only this calls the port that sets the snapshot (Store.Seek). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject ILogger<SeekPolicyPane> Log
+
+@code {
+    private RenderScheduler _evaluate = default!;
+
+    // The Recording snapshot set last (Recording / run / tick). To avoid setting it again for the same Focus.
+    private (string RecordingId, Guid RunId, ulong TickSeq)? _applied;
+
+    // Whether pinned in LIVE (written by the renderer, read by the observation thread to filter notifications. The Focus itself is never read from the observation thread).
+    private volatile bool _pinnedInLive;
+
+    protected override void OnInitialized()
+    {
+        _evaluate = new RenderScheduler(InvokeAsync, Evaluate, Log);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+    }
+
+    public void Dispose()
+    {
+        _evaluate.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+    }
+
+    // Evaluate when the viewed Recording is closed (another Recording was opened), and on live changes while pinned in LIVE (the window advances by a tick, the run ends, a project arrives).
+    // While viewing latest and in a Recording, tick notifications do not cause evaluation (the snapshot of a Recording does not change with live ticks).
+    private void OnStoreChanged(ObservationChange change)
+    {
+        if (change.Kind is ObservationChangeKind.RecordingOpened or ObservationChangeKind.RecordingClosed
+            || (_pinnedInLive && change.Kind is ObservationChangeKind.Tick or ObservationChangeKind.RunTerminated or ObservationChangeKind.RunRegistered))
+        {
+            _evaluate.Request();
+        }
+    }
+
+    // Focus changes come from the renderer, so evaluating directly is fine.
+    private void OnFocusChanged() => Evaluate();
+
+    // FocusPolicyGuard catches failures and turns them into the status bar lamp (an invisible pane has no notice bar to catch them).
+    private void Evaluate() => FocusPolicyGuard.Run(Focus, FocusPolicyKind.Seek, Log, Apply);
+
+    private void Apply()
+    {
+        _pinnedInLive = Focus.Mode == FocusMode.Live && Focus.IsPinned;
+        if (Focus.Mode == FocusMode.Recording && Focus.RecordingId is { } recordingId)
+        {
+            Store.ReleaseLivePin();
+            ApplyRecording(recordingId);
+            return;
+        }
+
+        _applied = null;
+        ApplyLive();
+    }
+
+    /// <summary>
+    /// Recording: fits the pinned tick in the recorded range of the run (to the edge at both ends) and has the store set the snapshot of that tick. If latest, sets the snapshot of the end of the recording (not written back to the Focus).
+    /// If the viewed Recording is not open (it was closed), returns to LIVE.
+    /// </summary>
+    private void ApplyRecording(string recordingId)
+    {
+        if (Store.OpenedRecording is not { } opened || opened.RecordingId != recordingId)
+        {
+            Log.LogInformation("Recording is no longer opened; returning to live: {RecordingId}", recordingId);
+            var place = FocusCarryOver.Carry(Store, Store.Runs, Focus);
+            Focus.ReturnToLive(place.RunId, place.BuildId, place.FileIndex, place.MethodIndex, place.StatementId, FocusCarryOver.CarryTick(place, Focus), FocusCarryOver.CarryNode(place, Focus), FocusCarryOver.CarryHit(place, Focus));
+            return;
+        }
+
+        if (Focus.RunId is not { } runId || opened.TickRangeOf(runId) is not { } range)
+        {
+            return;
+        }
+
+        var tickSeq = SeekPolicy.Clamp(Focus.TickSeq, range.From, range.To);
+        if (Focus.TickSeq is { } pinned && pinned != tickSeq)
+        {
+            // Correct the Focus into the range. Its notification re-enters and proceeds to the replacement below.
+            Focus.SeekTo(tickSeq);
+            return;
+        }
+
+        if (_applied == (recordingId, runId, tickSeq))
+        {
+            return;
+        }
+
+        // Remember after it is set (if setting throws, the next evaluation sets it again. Remembering first would treat a failed snapshot as "set" and also clear the lamp).
+        Store.Seek(recordingId, runId, tickSeq);
+        _applied = (recordingId, runId, tickSeq);
+    }
+
+    /// <summary>
+    /// LIVE: if latest, discards the pinned snapshot. If pinned, fits a tick beyond the latest to the latest (staying pinned) and has the store set the snapshot of that tick.
+    /// If the snapshot cannot be rebuilt (the tick left the window, the run ended), releases the pin (never fits at the lower end: the head of the window advances, so the pinned time would advance every tick).
+    /// </summary>
+    private void ApplyLive()
+    {
+        if (Focus.TickSeq is not { } pinned || Focus.RunId is not { } runId)
+        {
+            Store.ReleaseLivePin();
+            return;
+        }
+
+        if (Store.TickRangeOf(runId) is { } range && pinned > range.To)
+        {
+            // Correct the Focus to the latest. Its notification re-enters and proceeds to the replacement below.
+            Focus.SeekTo(range.To);
+            return;
+        }
+
+        switch (Store.Seek(null, runId, pinned))
+        {
+            case SeekResult.WindowPassed:
+                Log.LogInformation("Pinned tick left the Flight Recorder window; returning to follow: RunId={RunId}, TickSeq={TickSeq}", runId, pinned);
+                Focus.ReleasePin(FocusPinReleaseReason.WindowPassed);
+                break;
+            case SeekResult.RunEnded:
+                Log.LogInformation("Run ended while pinned; returning to follow: RunId={RunId}, TickSeq={TickSeq}", runId, pinned);
+                Focus.ReleasePin(FocusPinReleaseReason.RunEnded);
+                break;
+            default:
+                // It was set. Or the project has not arrived yet (when it arrives, the next evaluation sets it. Until then the live latest is visible).
+                break;
+        }
+    }
+}

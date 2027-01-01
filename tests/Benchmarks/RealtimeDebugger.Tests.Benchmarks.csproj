@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Measurements (order-of-magnitude guards on time). All are Explicit and run manually in Release (docs/ja/development/benchmarks.md). The allocation guards always run on the unit test side -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bunit" Version="2.9.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fixtures\RealtimeDebugger.Tests.Fixtures.csproj" />
+    <ProjectReference Include="..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Protocol\RealtimeDebugger.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+    <ProjectReference Include="..\..\src\UI\RealtimeDebugger.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

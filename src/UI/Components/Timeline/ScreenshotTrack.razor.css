@@ -1,0 +1,16 @@
+/* The strip of the `Plugin Track` and the thumbnails placed in it. The timeline pane decides the position (column → x) and the number; here there are only the height of the strip and how overlaps look.
+   Thumbnails are placed at the original aspect ratio, so in spans with few changes one is seen as it is, and in spans with many changes each is covered by the next and becomes a thin slip. */
+
+.screenshot-track {
+    position: relative;
+    height: 36px;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+.screenshot-tile {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-left: 1px solid var(--border);
+}

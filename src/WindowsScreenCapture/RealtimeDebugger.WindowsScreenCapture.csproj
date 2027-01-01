@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- GraphicsCaptureSession.IsBorderRequired (removes the yellow border) is an API from 22000 on. The runtime targets 19041 and later, and missing APIs are avoided by OS version -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RealtimeDebugger.WindowsScreenCapture</RootNamespace>
+    <AssemblyName>RealtimeDebugger.WindowsScreenCapture</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- D3D11 device creation and readback of the staging texture (MIT. NoticeForge writes its notice into the package) -->
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Observation\RealtimeDebugger.Observation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Platforms.Windows" />
+  </ItemGroup>
+
+  <!-- The host (src/Hosts/App) always bundles this regardless of the OS, so make it buildable on machines other than Windows too -->
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <!-- publish for bundling in the form that the host (src/Hosts/App) loads at startup. The WinRT projection does not appear in the build output, only in publish-->
+  <Target Name="RtdPublishForHost" DependsOnTargets="Publish" Returns="@(_RtdPublishedFile)">
+    <PropertyGroup>
+      <_RtdPublishDirFull>$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_RtdPublishDirFull>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RtdPublishedFile Include="@(ResolvedFileToPublish->'$(_RtdPublishDirFull)%(RelativePath)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

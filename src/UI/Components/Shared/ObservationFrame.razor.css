@@ -1,0 +1,25 @@
+/* The slot has the size of the mark. The mark part (ObservationMark) owns the shape, color and state overlay. */
+.observation-frame {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: var(--mark-size);
+    height: var(--mark-size);
+    cursor: pointer;
+}
+
+/* A slot without a mark is normally not shown, and appears faintly on hover of its host (a hint of where a click can place one). The mark part owns the color, so strength tells it.
+   The strength is the same one for value recording and wait: strong enough to read, but fainter than a placed mark (opaque). */
+.observation-frame[data-frame-placed="false"] {
+    opacity: 0;
+}
+
+[data-frame-host]:hover .observation-frame[data-frame-placed="false"] {
+    opacity: 0.55;
+}
+
+/* A request on this slot is in progress. Not a fact (binding), so the color does not change; it is only dimmed (a slot without a mark is also shown, as feedback for the click). */
+.observation-frame[data-pending="true"] {
+    opacity: 0.4;
+    cursor: progress;
+}

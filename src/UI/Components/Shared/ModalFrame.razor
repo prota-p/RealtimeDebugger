@@ -1,0 +1,57 @@
+@* Frame of a dialog that covers the screen (backdrop and card). The caller owns the content; here there are only "a click on the backdrop and Esc close it" and the keyboard focus on opening.
+   The browser's confirm is not used because it needs JS (panes cannot call it), blocks the browser's processing while open, and cannot be checked with bUnit.
+   On opening, the card gets keyboard focus: to catch Esc, and so that Enter does not press a button inside (such as delete).
+   Even when an input inside has keyboard focus, Esc bubbles up to the card and is caught. *@
+
+<div class="modal-backdrop" @attributes="AdditionalAttributes" @onclick="OnDismiss">
+    <div class="modal-card"
+         role="dialog"
+         aria-label="@Label"
+         tabindex="-1"
+         @ref="_card"
+         @onclick:stopPropagation="true"
+         @onkeydown="OnKeyDown">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    private ElementReference _card;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>A click on the backdrop, or Esc. Returned to the parent as close (cancel in a confirmation dialog).</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    /// <summary>Pass-through for semantic attributes (`data-*`). Put on the backdrop element.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>Whether to put keyboard focus on the card on opening. A user with an input to type in first (quick jump) sets false and puts it on the input itself.</summary>
+    [Parameter]
+    public bool FocusCard { get; set; } = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !FocusCard)
+        {
+            return;
+        }
+
+        try
+        {
+            await _card.FocusAsync();
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            // After the circuit is disconnected, there is nowhere to put it (only a matter of display).
+        }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnDismiss.InvokeAsync() : Task.CompletedTask;
+}

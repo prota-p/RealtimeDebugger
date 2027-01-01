@@ -1,0 +1,64 @@
+/* Content of quick jump. ModalFrame owns the frame (backdrop and card). */
+
+/* Widens the width limit of the frame (the ModalFrame default is the width of a confirmation dialog). */
+.quick-jump-frame {
+    display: contents;
+    --modal-card-max-width: min(760px, 90vw);
+}
+
+.quick-jump {
+    /* The input does not stretch in the vertical flex (stays at the row height). */
+    --text-input-flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(720px, calc(90vw - 2 * var(--space-3)));
+    height: min(420px, 70vh);
+}
+
+.quick-jump-results {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--border);
+}
+
+.quick-jump-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.quick-jump-row:hover {
+    background-color: var(--bg-hover);
+}
+
+.quick-jump-row[data-active="true"] {
+    background-color: var(--selection);
+}
+
+.quick-jump-label {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg);
+}
+
+.quick-jump-match {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.quick-jump-detail {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg-muted);
+}

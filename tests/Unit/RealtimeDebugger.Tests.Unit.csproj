@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests (+ contracts). Processes, communication, time and files are fakes. Does not reference the debuggees or the Harness -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Protects the determinism of asynchronous tests with a build gate: synchronous blocking waits (xUnit1031) and
+         waits that do not propagate test cancellation (xUnit1051) are errors, so that they do not come back in -->
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bunit" Version="2.9.0" />
+    <PackageReference Include="coverlet.collector" Version="8.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fixtures\RealtimeDebugger.Tests.Fixtures.csproj" />
+    <ProjectReference Include="..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Protocol\RealtimeDebugger.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+    <ProjectReference Include="..\..\src\Transformation\RealtimeDebugger.Transformation.csproj" />
+    <!-- The UI unit tests (bUnit) render the components -->
+    <ProjectReference Include="..\..\src\UI\RealtimeDebugger.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The part of the ILPostProcessor of Unity that does not use Unity types. It has no csproj and only Unity compiles it, so it is linked and tested here -->
+  <ItemGroup>
+    <Compile Include="..\..\src\UnityCodeGen\AssemblySelection.cs;..\..\src\UnityCodeGen\AsmdefFile.cs;..\..\src\UnityCodeGen\TransformerInvocation.cs;..\..\src\UnityCodeGen\DotnetLocator.cs" Link="UnityCodeGen\Linked\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Parsing the startup options of the host, and the locations it reads and writes. The host is a Web exe, so it is not referenced; the files that depend on nothing else are linked and tested -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Hosts\App\DebuggerCommandLine.cs;..\..\src\Hosts\App\DebuggerLocations.cs" Link="Hosts\Linked\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

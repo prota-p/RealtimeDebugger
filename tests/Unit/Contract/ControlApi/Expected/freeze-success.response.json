@@ -1,0 +1,13 @@
+{
+  "status": "success",
+  "recordingId": "2026-09-28_120001",
+  "recordingPath": "C:/work/.rtd/recordings/2026-09-28_120001",
+  "notFrozen": [
+    {
+      "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+      "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+      "name": "Shop.Core",
+      "reason": "tooLarge"
+    }
+  ]
+}

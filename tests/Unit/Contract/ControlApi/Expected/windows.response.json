@@ -1,0 +1,15 @@
+{
+  "windows": [
+    {
+      "title": "Shop - Edge",
+      "processName": "msedge",
+      "processId": 4242
+    },
+    {
+      "title": "Shop.App",
+      "processName": "Shop.App",
+      "processId": 100
+    }
+  ],
+  "capture": "available"
+}

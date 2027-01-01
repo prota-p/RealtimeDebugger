@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The body of the entry point for development. dev.cs at the root (a file-based app) references it with #:project and calls it -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RealtimeDebugger.DevCli</RootNamespace>
+    <AssemblyName>DevCli</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The steps that run inside the Sandbox; rehearse writes the file into the folder it hands over -->
+    <EmbeddedResource Include="Rehearse\rehearse.ps1" LogicalName="rehearse.ps1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- How to find the browser and its launch arguments are shared with the tests (tests/Harness) -->
+    <ProjectReference Include="..\..\..\tests\Harness\RealtimeDebugger.Tests.Harness.csproj" />
+  </ItemGroup>
+
+</Project>

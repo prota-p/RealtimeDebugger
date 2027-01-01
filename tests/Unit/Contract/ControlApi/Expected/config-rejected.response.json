@@ -1,0 +1,17 @@
+{
+  "isAccepted": false,
+  "revision": 7,
+  "validationErrors": [
+    {
+      "kind": "invalidWait",
+      "location": "sets[\u0027default\u0027].rows[\u0027src/Shop.Core\u0027, 1]",
+      "detail": "1500"
+    },
+    {
+      "kind": "entryNotFound",
+      "location": "sets[\u0027gone\u0027]",
+      "detail": null
+    }
+  ],
+  "bindingReports": []
+}

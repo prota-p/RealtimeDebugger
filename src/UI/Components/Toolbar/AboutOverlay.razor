@@ -1,0 +1,32 @@
+@* About: the app name, its license and where the third-party notices are. Draws from parameters only, and returns the close operation to the parent. The frame (backdrop and card) is ModalFrame. *@
+
+<ModalFrame Label="@Title" OnDismiss="OnClose" data-about="open">
+    <div class="about-header">
+        <Icon Name="IconName.Info" />
+        <span class="about-title">@Title</span>
+        <IconButton data-about-action="close" title="@CloseLabel" OnClick="OnClose">
+            <Icon Name="IconName.Close" Label="@CloseLabel" />
+        </IconButton>
+    </div>
+    <p class="about-line" data-about-notice="license">@License</p>
+    <p class="about-line about-muted">@NoticesFileHint</p>
+</ModalFrame>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The license of RealtimeDebugger. Prose, so the pane passes it from IUiText.</summary>
+    [Parameter, EditorRequired]
+    public string License { get; set; } = string.Empty;
+
+    /// <summary>Pointer to the third-party notices bundled in the tool.</summary>
+    [Parameter, EditorRequired]
+    public string NoticesFileHint { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string CloseLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+}

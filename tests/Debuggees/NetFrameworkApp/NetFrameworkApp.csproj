@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- A debuggee that checks that a .NET Framework 4.8 app can be instrumented and observed. C# stays at the net48 default (7.3), to get IL of the same form as old apps -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net48</TargetFramework>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- The reference assemblies. The SDK adds them implicitly only when they are not installed on the PC, so the lock differs per PC (NU1004 on Linux and on PCs without the developer pack). Written directly to make it the same everywhere -->
+		<PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+		<!-- A reference only to make the rewriter build first. net10.0 is a TFM that net48 cannot reference, so skip the check -->
+		<ProjectReference Include="..\..\..\src\Transformation\RealtimeDebugger.Transformation.csproj">
+			<ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+			<SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+		</ProjectReference>
+	</ItemGroup>
+
+</Project>

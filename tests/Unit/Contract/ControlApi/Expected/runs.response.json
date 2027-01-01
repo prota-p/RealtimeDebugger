@@ -1,0 +1,136 @@
+{
+  "runs": [
+    {
+      "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+      "processId": 100,
+      "processName": "Shop.App",
+      "startedAt": "2026-09-28T11:55:01.2345678+09:00",
+      "machineName": "BUILD-HOST-01",
+      "userLabel": "\u591C\u9593\u306E\u518D\u73FE",
+      "entryAssemblyName": "Shop.App",
+      "projects": [
+        {
+          "name": "Shop.Core",
+          "projectStableKey": "src/Shop.Core",
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "buildSnapshot": {
+            "source": "complete",
+            "reason": null,
+            "missingSourceFiles": []
+          },
+          "sourceDrift": [
+            {
+              "fileRelativePath": "Orders/Checkout.cs",
+              "kind": "modified"
+            },
+            {
+              "fileRelativePath": "Orders/Legacy.cs",
+              "kind": "unverifiable"
+            }
+          ]
+        },
+        {
+          "name": "Vendor.Lib",
+          "projectStableKey": null,
+          "buildId": "b2b2b2b2-0000-4000-8000-00000000000b",
+          "buildSnapshot": {
+            "source": "partial",
+            "reason": null,
+            "missingSourceFiles": [
+              "Generated/Table.cs"
+            ]
+          },
+          "sourceDrift": null
+        }
+      ],
+      "unrecorded": [],
+      "usage": {
+        "windowSeconds": 3,
+        "traceEvents": {
+          "used": 492,
+          "limit": 4096
+        },
+        "tickBytes": {
+          "used": 14050000,
+          "limit": 16711680
+        },
+        "cycle": {
+          "usedMicros": 8000,
+          "limitMicros": 100000
+        },
+        "busiestThread": {
+          "threadId": 7,
+          "captureMicros": 1230000,
+          "wallMicros": 3000000
+        },
+        "seekBack": [
+          {
+            "project": "src/Shop.Core",
+            "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+            "seconds": 200.5,
+            "windowSeconds": 300,
+            "shortenedBy": "memory",
+            "traceMemory": {
+              "used": 67000000,
+              "limit": 67108864
+            },
+            "sessionFiles": {
+              "seconds": 95.5,
+              "windowSeconds": 600,
+              "shortenedBy": "fileSize"
+            }
+          },
+          {
+            "project": null,
+            "buildId": "b2b2b2b2-0000-4000-8000-00000000000b",
+            "seconds": 12,
+            "windowSeconds": 300,
+            "shortenedBy": "notYetFull",
+            "traceMemory": {
+              "used": 1200000,
+              "limit": 67108864
+            },
+            "sessionFiles": null
+          }
+        ],
+        "heaviestStatements": [
+          {
+            "project": "src/Shop.Core",
+            "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+            "statementId": 42,
+            "hits": 120,
+            "captureMicros": 3100,
+            "longestCaptureMicros": 400,
+            "bytes": 71000,
+            "localsBytes": 4000,
+            "watchExpressions": [
+              {
+                "expression": "History",
+                "bytes": 59320
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "runId": "bbbbbbbb-1111-4222-8333-444444444444",
+      "processId": 200,
+      "processName": "Shop.Worker",
+      "startedAt": "2026-09-28T12:00:01.2345678+09:00",
+      "machineName": "BUILD-HOST-01",
+      "userLabel": null,
+      "entryAssemblyName": null,
+      "projects": [],
+      "unrecorded": [
+        {
+          "reason": "projectNotRegistered",
+          "buildId": "cccccccc-1111-4222-8333-444444444444",
+          "projectName": null,
+          "firstTickSeq": 42
+        }
+      ],
+      "usage": null
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+@* One slot for value recording / wait. The same part in the Code gutter and observation set rows (「操作は対象が持つ」 in coding-standards-ui.md「狭い画面の決まり」).
+   Click = place ⇄ remove (where it is placed decides what to do). A slot with a mark is a target (data-op-target), and right-click = the menu of that target.
+   A slot without a mark is not a target, so right-click passes to the outside (the statement, for an observation set row). A slot without a mark is normally not shown, and appears faintly on hover of its host (data-frame-host).
+   States (has a problem, waiting, dimmed) are overlays on the mark (ObservationMark). The host's attributes for reading (such as data-gutter) pass through. *@
+
+<span class="observation-frame"
+      data-frame-placed="@(IsPlaced ? "true" : "false")"
+      data-op-target="@(IsPlaced ? (ObservationMark.IsWait(Kind) ? "waitpoint" : "tracepoint") : null)"
+      data-pending="@(IsPending ? "true" : null)"
+      title="@Title"
+      @attributes="AdditionalAttributes"
+      @onclick="OnClick"
+      @onclick:stopPropagation="true"
+      @oncontextmenu="OpenMenuAsync"
+      @oncontextmenu:stopPropagation="IsPlaced"><ObservationMark Kind="Kind" State="State" Waiting="IsPending || IsWaiting" Dim="IsDim" /></span>
+
+@code {
+    /// <summary>Kind of the slot (value recording, wait).</summary>
+    [Parameter, EditorRequired]
+    public ObservationMarkKind Kind { get; set; }
+
+    /// <summary>Fill of the mark. For a slot without a mark, the host passes the shape of the hint that something can be placed (hollow for value recording).</summary>
+    [Parameter]
+    public ObservationMarkState State { get; set; }
+
+    /// <summary>Whether there is a mark (it is placed). Only a slot with one is a target and has a right-click menu.</summary>
+    [Parameter]
+    public bool IsPlaced { get; set; }
+
+    /// <summary>Waiting for the reply to a request on this slot (data-pending. The slot is dimmed with the spinning mark overlaid, so that it feels unclickable).</summary>
+    [Parameter]
+    public bool IsPending { get; set; }
+
+    /// <summary>Waiting for the reply or for the report of a judgement (only overlays the spinning mark. The strength of the slot does not change).</summary>
+    [Parameter]
+    public bool IsWaiting { get; set; }
+
+    /// <summary>Dims the mark (the focused run does not have that project).</summary>
+    [Parameter]
+    public bool IsDim { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    /// <summary>Right-click on a slot with a mark (the menu of that target, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnMenu { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task OpenMenuAsync(MouseEventArgs args) => IsPlaced ? OnMenu.InvokeAsync(args) : Task.CompletedTask;
+}

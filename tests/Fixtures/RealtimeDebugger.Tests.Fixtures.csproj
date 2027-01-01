@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test materials used in two or more layers (builders, fakes, the corpus of the IL engine). They do not run the product (do not reference Harness), so unit tests can use them too -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- BunitClicks (bUnit clicks) -->
+    <PackageReference Include="bunit" Version="2.9.0" />
+    <!-- IlEngineHarness compiles the corpus (C#) inside the tests -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+    <ProjectReference Include="..\..\src\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Protocol\RealtimeDebugger.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Transformation\RealtimeDebugger.Transformation.csproj" />
+    <ProjectReference Include="..\..\src\UI\RealtimeDebugger.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Unit" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Benchmarks" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Browser" />
+  </ItemGroup>
+
+  <!-- The corpus of the IL engine and the fake runtime: material that Roslyn compiles inside the tests, not the code of the tests themselves -->
+  <ItemGroup>
+    <Compile Remove="Transformation\Corpus\**" />
+    <EmbeddedResource Include="Transformation\Corpus\*.cs" LogicalName="IlEngineCorpus.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

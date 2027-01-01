@@ -1,0 +1,44 @@
+/* The one row of column headers. The pane decides column widths with the same values as the rows (measured in ch, so the font is also the same as the rows), and the width of the mark at the left end is also left blank as in the rows. */
+
+.trace-columns {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding-right: var(--space-2);
+    border-bottom: 1px solid var(--border);
+    background-color: var(--bg-header);
+    color: var(--fg-muted);
+    user-select: none;
+}
+
+.trace-fresh {
+    flex: 0 0 auto;
+    width: 3px;
+}
+
+.trace-column-name {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* Grip at the border between Place and the next column. Overlaid on the gap between columns (left and right are tightened by the excess), so it does not shift column positions from the rows. */
+.trace-column-grip {
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: center;
+    align-self: stretch;
+    width: 7px;
+    height: var(--row-height);
+    margin: 0 calc(-1 * (var(--space-2) + 7px) / 2);
+    overflow: hidden;
+}
+
+.trace-column-grip ::deep .splitter {
+    width: 5px;
+    height: 100%;
+}

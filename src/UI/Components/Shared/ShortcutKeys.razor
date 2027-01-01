@@ -1,0 +1,93 @@
+@* Keyboard shortcuts for the whole screen. Catches only the decided keys (`Ctrl+P` / `⌘P` = quick jump, `←` `→` = step back / forward in time), and suppresses the browser default for caught keys.
+   Catches only keys whose callback was given (the keys in charge differ by where this is placed).
+   Other keys pass through. Caught on document so that they arrive wherever keyboard focus is (Blazor's @onkeydown does not arrive unless the element has keyboard focus,
+   and cannot suppress the default per key). Draws nothing. C# owns how to remove the listener (JS remembers nothing). *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@code {
+    private const string ModulePath = "./_content/RealtimeDebugger.UI/Components/Shared/ShortcutKeys.razor.js";
+
+    [Parameter]
+    public EventCallback OnQuickJump { get; set; }
+
+    /// <summary>When a key for stepping in time (`←` `→`) was pressed. Does not come from text inputs, select inputs, or inside popovers and dialogs.</summary>
+    [Parameter]
+    public EventCallback<TimeStepKey> OnTimeStep { get; set; }
+
+    // IJSRuntime is the only dependency a part may inject (coding-standards「UI 層 > コンポーネントの責務境界」).
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _subscription;
+    private DotNetObjectReference<ShortcutKeys>? _self;
+    private bool _disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            var subscription = await _module.InvokeAsync<IJSObjectReference>("listen", _self, new { quickJump = OnQuickJump.HasDelegate, timeStep = OnTimeStep.HasDelegate });
+            if (_disposed)
+            {
+                // Disposed while awaiting (never leave the listener attached).
+                await StopAsync(subscription);
+                return;
+            }
+
+            _subscription = subscription;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+            // Without a rendering surface no keys come either (only the shortcuts do not work; the entry buttons remain).
+        }
+    }
+
+    [JSInvokable]
+    public Task OnQuickJumpKeyAsync() => OnQuickJump.InvokeAsync();
+
+    [JSInvokable]
+    public Task OnTimeStepKeyAsync(bool forward, bool coarse) => OnTimeStep.InvokeAsync(new TimeStepKey(forward, coarse));
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_subscription is { } subscription)
+        {
+            _subscription = null;
+            await StopAsync(subscription);
+        }
+
+        if (_module is { } module)
+        {
+            _module = null;
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
+    }
+
+    // Remove the listener before discarding the reference (if it were not removed, keys would call the disposed .NET reference).
+    private static async ValueTask StopAsync(IJSObjectReference subscription)
+    {
+        try
+        {
+            await subscription.InvokeVoidAsync("stop");
+            await subscription.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException)
+        {
+        }
+    }
+}

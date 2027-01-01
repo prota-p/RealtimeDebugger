@@ -1,0 +1,15 @@
+﻿<Project>
+	<!-- Applies build-time instrumentation to the debuggees (tests/Debuggees, dev/samples). The Directory.Build.targets of each folder imports this.
+	     RtdbInstrument=false removes the instrumentation entirely (for A/B measurement with / without instrumentation. The default is with instrumentation).
+	     The targets of the package instrument only when requested, so request it here. The files that decide it for users of the package and separate
+	     the output are not read (so that the output folder of the debuggee does not change) -->
+	<PropertyGroup>
+		<RtdbInstrument Condition="'$(RtdbInstrument)' == ''">true</RtdbInstrument>
+		<RtdbSeparateOutput>false</RtdbSeparateOutput>
+		<!-- Inside the repository, the transformer is in the build output of the solution (in the package, under tools\; the targets decide).
+		     $(Configuration) is the value on the debuggee side, on the assumption that the same solution is built with the same configuration -->
+		<RtdbTransformerDll Condition="'$(RtdbTransformerDll)' == ''">$(MSBuildThisFileDirectory)src\Transformation\bin\$(Configuration)\net10.0\RealtimeDebugger.Transformation.dll</RtdbTransformerDll>
+	</PropertyGroup>
+	<Import Project="$(MSBuildThisFileDirectory)src/Instrumentation/build/RealtimeDebugger.Instrumentation.targets"
+			Condition="Exists('$(MSBuildThisFileDirectory)src/Instrumentation/build/RealtimeDebugger.Instrumentation.targets') and '$(RtdbInstrument)' != 'false'" />
+</Project>

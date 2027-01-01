@@ -1,0 +1,70 @@
+@* Popover, without a backdrop (coding-standards-ui.md「ダイアログとポップアップ」). Appears near the clicked point (the click coordinates), and does not darken the background.
+   A click outside or Esc closes it. A transparent catcher receives the click outside, so it only closes and does not reach the element below (one click meant to close never does another operation).
+   The caller owns the content, and changes take effect on the spot (no commit button). *@
+
+<div class="popover-catcher" @onclick="OnDismiss" @oncontextmenu="OnDismiss" @oncontextmenu:preventDefault="true"></div>
+<div class="popover-card"
+     role="dialog"
+     aria-label="@Label"
+     tabindex="-1"
+     style="left: @Px(X); top: @Px(Y); @KeepInside"
+     @attributes="AdditionalAttributes"
+     @ref="_card"
+     @onclick:stopPropagation="true"
+     @onkeydown="OnKeyDown">
+    @ChildContent
+</div>
+
+@code {
+    private ElementReference _card;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Top-left position (window coordinates. <c>MouseEventArgs.ClientX</c> / <c>ClientY</c> at the click).</summary>
+    [Parameter]
+    public double X { get; set; }
+
+    [Parameter]
+    public double Y { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>A click outside, or Esc. Returned to the parent as close.</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    /// <summary>Whether to put keyboard focus on the card on opening (to catch Esc). A user that puts it on an input inside itself sets false.</summary>
+    [Parameter]
+    public bool FocusCard { get; set; } = true;
+
+    /// <summary>Pass-through for semantic attributes (`data-*`). Put on the card.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !FocusCard)
+        {
+            return;
+        }
+
+        try
+        {
+            await _card.FocusAsync();
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            // After the circuit is disconnected, there is nowhere to put it (only a matter of display).
+        }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnDismiss.InvokeAsync() : Task.CompletedTask;
+
+    // Moves it back left / up by as much as it exceeds the right / bottom edge of the window (% in translate is the size of the card itself, so no measuring in JS).
+    private string KeepInside =>
+        $"transform: translate(min(0px, calc(100vw - {Px(X)} - 100% - 12px)), min(0px, calc(100vh - {Px(Y)} - 100% - 12px)));";
+
+    private static string Px(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "px";
+}

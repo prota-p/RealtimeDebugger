@@ -1,0 +1,27 @@
+@* Icon-only button (opening / closing a frame, About, expanding a row). The content is one Icon.
+   Semantic data-*, title and disabled pass through, and the surface for tests and CSS stays in the caller's vocabulary. *@
+
+<button type="button"
+        class="icon-button icon-button-@(Size == IconButtonSize.Row ? "row" : "inline")"
+        @attributes="AdditionalAttributes"
+        @onclick="OnClick"
+        @onclick:stopPropagation="StopPropagation">@ChildContent</button>
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    [Parameter]
+    public IconButtonSize Size { get; set; }
+
+    /// <summary>Does not propagate the click to the row, for use in a list where a row click has another meaning.</summary>
+    [Parameter]
+    public bool StopPropagation { get; set; }
+
+    /// <summary>Pass-through for semantic and state attributes (`data-*` / `title` / `disabled`).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

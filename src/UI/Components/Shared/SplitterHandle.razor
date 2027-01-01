@@ -1,0 +1,67 @@
+@* Lays a full-screen overlay only while dragging, to catch the pointer. This structure makes it possible to follow
+   a drag that leaves the handle without using JS interop or pointer capture.
+   The overlay is drawn after a Blazor Server round trip, so the default action at the press is suppressed on the browser side,
+   so that the browser's default drag (selecting / dragging text) does not start in the meantime. *@
+
+<div class="splitter splitter-@(Orientation.ToString().ToLowerInvariant())"
+     data-orientation="@DataValue.Of(Orientation)"
+     style="@Style"
+     @onpointerdown="OnPointerDown"
+     @onpointerdown:preventDefault
+     @onmousedown:preventDefault
+     @ondragstart:preventDefault>
+</div>
+
+@if (_dragging)
+{
+    <div class="splitter-overlay splitter-overlay-@(Orientation.ToString().ToLowerInvariant())"
+         @onpointermove="OnPointerMove"
+         @onpointerup="OnPointerUp"
+         @onpointercancel="OnPointerUp"
+         @ondragstart:preventDefault>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public SplitterOrientation Orientation { get; set; }
+
+    /// <summary>Placement (position and size. Made from the declaration of the arrangement).</summary>
+    [Parameter]
+    public string? Style { get; set; }
+
+    /// <summary>Amount moved from the previous position (px). Positive = right / down.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<double> OnDragDelta { get; set; }
+
+    private bool _dragging;
+    private double _lastPosition;
+
+    private void OnPointerDown(PointerEventArgs e)
+    {
+        _dragging = true;
+        _lastPosition = Position(e);
+    }
+
+    private async Task OnPointerMove(PointerEventArgs e)
+    {
+        if (!_dragging)
+        {
+            return;
+        }
+
+        var position = Position(e);
+        var delta = position - _lastPosition;
+        _lastPosition = position;
+
+        if (delta != 0)
+        {
+            await OnDragDelta.InvokeAsync(delta);
+        }
+    }
+
+    private void OnPointerUp() => _dragging = false;
+
+    private double Position(PointerEventArgs e) =>
+        Orientation == SplitterOrientation.Vertical ? e.ClientX : e.ClientY;
+}

@@ -1,0 +1,74 @@
+/* Horizontal layout of the status bar. Focus on the left, totals on the right. Clickable counts are buttons, disabled if there is nowhere to jump to. */
+
+.status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: 100%;
+    padding: 0 var(--space-3);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    color: var(--fg-muted);
+    white-space: nowrap;
+}
+
+.status-focus,
+.status-right {
+    display: flex;
+    gap: var(--space-3);
+    overflow: hidden;
+}
+
+/* Focus fills the space up to the totals on the right. */
+.status-focus {
+    flex: 1;
+}
+
+.status-item {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.status-focus .status-item:first-child {
+    color: var(--fg);
+}
+
+.status-muted {
+    color: var(--fg-muted);
+}
+
+.status-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.status-link:disabled {
+    cursor: default;
+}
+
+/* Semantic colors only when the count is not 0 (the count is shown even when disabled: Unbound and persistence failures have nowhere to jump to, but are still problems). */
+.status-config[data-active="true"] {
+    color: var(--warning);
+}
+
+.status-notices[data-active="true"],
+.status-policies-failed,
+.status-request-problem,
+.status-usage[data-usage-level="warning"] {
+    color: var(--warning);
+}
+
+/* Usage: the warning color at 80% or more, the loss color at 100% or more (loses data). The number and name are always shown in text. */
+.status-usage[data-usage-level="over"] {
+    color: var(--lost);
+}
+
+.status-set {
+    flex: 0 0 auto;
+}
+

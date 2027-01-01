@@ -1,0 +1,91 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- A dotnet tool does not accept a TFM with an OS (NETSDK1146). The capture (net10.0-windows) is not referenced but loaded at startup-->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RealtimeDebugger.Hosts.App</RootNamespace>
+    <!-- Name of the exe that users see -->
+    <AssemblyName>RealtimeDebugger</AssemblyName>
+  </PropertyGroup>
+
+  <!--
+    The dotnet tool is one package common to all OSes. With a package per OS (RID-specific tool), the SDK replaces PackageId in the inner build,
+    which is inconsistent with the static asset mechanism that decides names by PackageId, and pack fails
+  -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <!-- The Web SDK does not pack by default -->
+    <IsPackable>true</IsPackable>
+    <PackageId>RealtimeDebugger</PackageId>
+    <ToolCommandName>rtd</ToolCommandName>
+    <!-- Starts even if the user's PC does not have .NET 10 and has only a newer version (.NET 11 is not confirmed: B264) -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <!-- Package information. The version and what is common to the packages are in Packaging.props.
+       No symbol package: the PDBs are in the tool package with the published output -->
+  <Import Project="..\..\Packaging.props" />
+  <PropertyGroup>
+    <Description>RealtimeDebugger: watch a running .NET app without stopping it. Heatmap of executed code, tracepoints, wait points, recording, and a Control API for AI agents. Pair it with the RealtimeDebugger.Instrumentation package.</Description>
+    <PackageTags>debugger;observability;realtime;dotnet-tool</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- .rtd/SKILL.md in the user's repository is rewritten with this content at startup (RtdSkill). The original is .rtd/SKILL.md of this repository -->
+    <EmbeddedResource Include="..\..\..\.rtd\SKILL.md" LogicalName="RealtimeDebugger.Hosts.App.RtdSkill.md" />
+    <None Include="PACKAGE.md" Pack="true" PackagePath="README.md" />
+    <!-- Notices of the dependencies the tool bundles (dotnet dev.cs pack makes them with NoticeForge and passes them). Placed next to the content of the tool -->
+    <None Include="$(RtdToolNotices)" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" Condition="'$(RtdToolNotices)' != ''" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests of the browser layer start the assembly (DebuggerApp) in process -->
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Observation\RealtimeDebugger.Observation.csproj" />
+    <ProjectReference Include="..\..\UI\RealtimeDebugger.UI.csproj" />
+  </ItemGroup>
+
+  <!--
+    Bundling of the capture (Windows). The package is common to all OSes, so it is always bundled, and the publish output of the capture (including the WinRT projection) goes into capture/ of the output.
+    The host does not reference it at compile time but checks the OS and loads it at startup (ScreenCaptureLoader. Not loaded on anything other than Windows).
+  -->
+  <ItemGroup>
+    <RtdWindowsScreenCaptureProject Include="..\..\WindowsScreenCapture\RealtimeDebugger.WindowsScreenCapture.csproj" />
+  </ItemGroup>
+
+  <Target Name="RtdBundleWindowsScreenCapture" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveAssemblyReferences">
+    <!-- The capture does not depend on the RID (an AnyCPU library). Passing the host's RID / publish settings would make a different build, so they are removed -->
+    <MSBuild Projects="@(RtdWindowsScreenCaptureProject)"
+             Targets="RtdPublishForHost"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishDir;PublishProtocol;_IsPublishing;PackAsTool">
+      <Output TaskParameter="TargetOutputs" ItemName="_RtdWindowsScreenCaptureFile" />
+    </MSBuild>
+    <!-- What the host already has (Observation, Protocol and their dependencies) is not bundled. Loading resolves to the host's in the default context -->
+    <ItemGroup>
+      <_RtdHostFile Include="@(ReferenceCopyLocalPaths);@(ReferencePath)" Name="%(Filename)" />
+      <_RtdWindowsScreenCaptureFile Name="%(Filename)" />
+      <_RtdWindowsScreenCaptureFile Remove="@(_RtdHostFile)" MatchOnMetadata="Name" />
+    </ItemGroup>
+    <!-- If RelativePath were brought into None, the static asset definition (the Razor SDK's search for JS modules) would read it and mistake it (BLAZOR106). The location is passed under another name -->
+    <ItemGroup>
+      <_RtdWindowsScreenCaptureCopy Include="%(_RtdWindowsScreenCaptureFile.Identity)" CapturePath="%(_RtdWindowsScreenCaptureFile.RelativePath)" />
+      <None Include="@(_RtdWindowsScreenCaptureCopy)"
+            Link="capture\%(_RtdWindowsScreenCaptureCopy.CapturePath)"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

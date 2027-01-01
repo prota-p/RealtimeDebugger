@@ -1,0 +1,856 @@
+@* Trace Log: streams the Layer 2 records of the focused run (TraceHit, wait events, lost) in the nesting of the Execution Tree (tree) or in flat time order.
+   Holds no history, and borrows the Flight Recorder window and the node table through the store on every render. The target is always all projects of the run.
+   Filtering is by the two breadcrumbs (current set, place of the Focus), and this pane remembers down to which level to filter (only selecting a place does not filter).
+   A row click changes the Focus: clicking a part with time pins to that tick (a hit row selects that hit), and the place part selects only the place. A node row selects the node. *@
+@using RealtimeDebugger.Observation.Domain.Models.ObservationConfiguration
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject IUiText UiText
+@inject ILogger<TraceLogPane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+@inject ViewOptions ViewOptions
+@inject IBackgroundRunner BackgroundRunner
+@inject TimeProvider Time
+
+<div class="trace-log"
+     data-pane-content="TraceLog"
+     data-row-count="@RowCount"
+     data-tree-behind="@(_isTreeBehind ? "true" : "false")"
+     data-order="@DataValue.Of(View.Order)"
+     data-follow="@(_follow ? "true" : "false")"
+     data-place-depth="@DataValue.Of(_effectiveDepth)"
+     data-set-filter="@(_filterBySet ? "true" : "false")"
+     data-head-truncated="@(Head.IsHeadTruncated ? "true" : "false")"
+     data-run-incomplete="@(Head.IsRecordIncomplete ? "true" : "false")"
+     data-recording-not-read="@(Head.HasRecordingNotRead ? "true" : "false")"
+     style="--trace-place-width: @View.Current.PlaceWidth.Css">
+    @if (Problems.Of(RequestOrigin.TraceLog) is { } problem)
+    {
+        <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+    }
+    @* The bar has the order and "what to look at" (filter). The order is here, not in `⋯` of the heading with the columns and widths, because it changes how the whole list reads and must be findable at first sight. *@
+    <div class="trace-log-bar">
+        <TraceLogCrumbs LeadLabel="@UiText.TraceLogCrumbOrder"
+                        LeadLabelTitle="@UiText.TraceLogCrumbOrderTooltip"
+                        SetLabelTitle="@UiText.TraceLogCrumbSetTooltip"
+                        PlaceLabelTitle="@UiText.TraceLogCrumbPlaceTooltip"
+                        SetName="@CurrentSetName"
+                        IsSetFiltered="_filterBySet"
+                        Places="_places"
+                        PlaceDepth="_effectiveDepth"
+                        OnFilterSet="FilterBySet"
+                        OnSelectPlaceDepth="SelectPlaceDepth"
+                        SetLabel="@UiText.TraceLogCrumbSet"
+                        PlaceLabel="@UiText.TraceLogCrumbPlace"
+                        AllText="@UiText.TraceLogCrumbAll"
+                        AllSetTitle="@UiText.TraceLogCrumbAllSetTooltip"
+                        AllPlaceTitle="@UiText.TraceLogCrumbAllPlaceTooltip"
+                        CrumbTitle="@UiText.TraceLogCrumbTooltip">
+            <Lead>
+                <SegmentedChoice TValue="TraceLogOrder"
+                                 Options="Orders"
+                                 Value="View.Order"
+                                 Label="OrderLabel"
+                                 OptionAttributes="OrderAttributes"
+                                 OnSelect="SelectOrder" />
+            </Lead>
+        </TraceLogCrumbs>
+        @if (_isTreeBehind)
+        {
+            <span class="trace-log-behind" title="@UiText.TraceLogTreeBehindTooltip"><PendingMark />@UiText.TraceLogTreeBehind</span>
+        }
+    </div>
+    @if (_run is null)
+    {
+        <EmptyState Message="@UiText.TraceLogNoRun" />
+    }
+    else if (RowCount == 0 && IsTree && (_treeWork.IsRunning || _treeWork.IsWaiting))
+    {
+        @* The first tree is still being built. Saying "no trace events" here would be wrong, so nothing is shown until it arrives. *@
+        <div class="trace-log-rows"></div>
+    }
+    else if (RowCount == 0)
+    {
+        @* "Ended" is the notice for when the live window is unreadable. A Recording reads the recorded range, so whether the drawn run is alive is not looked at. *@
+        <EmptyState Message="@(IsRecording || (Store.FindRun(_run.RunId)?.IsRunning ?? false) ? UiText.TraceLogEmpty : UiText.TraceLogRunEnded)" />
+    }
+    else
+    {
+        <TraceLogColumnHeader View="View.Current"
+                              ColumnName="UiText.TraceLogColumnName"
+                              ColumnTitle="UiText.TraceLogColumnTooltip"
+                              GripTitle="@UiText.TraceLogPlaceWidthTooltip(View.Current.PlaceWidth.IsFixed)"
+                              OnDragPlace="DragPlace"
+                              OnOpenOptions="OpenViewOptions" />
+        <div class="trace-log-rows">
+            <VirtualizedList TItem="TraceLogRow" Count="RowCount" ItemAt="RowAt" ItemSize="RowHeight.Px" FollowEnd="@(!IsPinned && _follow)" OnUserScroll="OnUserScroll" @ref="_list">
+                <ItemContent Context="row">
+                    <TraceLogRowView Row="row"
+                                     View="View.Current"
+                                     HeadNotice="@UiText.TraceLogHeadNotice"
+                                     RunNotRecordedNotice="@UiText.TraceLogRunNotRecorded(Head.Unrecorded, Head.End)"
+                                     RecordingNotReadNotice="@UiText.TraceLogRecordingNotRead(Head.ReadIssues, Head.NodeReadIssue)"
+                                     WaitText="WaitText"
+                                     LossText="LossText"
+                                     SetSwitchText="UiText.TraceLogSetSwitch"
+                                     TimeText="UiText.ClockTime"
+                                     KindTitle="UiText.TraceLogKindTooltip"
+                                     ExpressionsTitle="@UiText.TraceLogExpressionsTooltip"
+                                     NodeText="NodeText"
+                                     NodeCountText="UiText.TraceLogNodeEventCount"
+                                     HeadlineTitle="UiText.TraceLogNodeHeadlineTooltip"
+                                     FoldText="UiText.TraceLogFold"
+                                     LineText="UiText.TraceLogLine"
+                                     ThreadText="UiText.ThreadLabel"
+                                     StatementText="UiText.StatementLabel"
+                                     OrphanTitle="@UiText.TraceLogOrphanNodeTooltip"
+                                     LoopUnanalyzedTitle="@UiText.TraceLogLoopUnanalyzedTooltip"
+                                     HideLocation="View.Order == TraceLogOrder.Time && _effectiveDepth == TraceLogPlaceDepth.Statement"
+                                     NoWatchText="@UiText.NoWatch"
+                                     NoWatchTitle="@NoWatchTitleOf(row)"
+                                     OnNoWatchClick="OpenWatch"
+                                     OnJump="Jump"
+                                     OnSelectHit="SelectHit"
+                                     OnSelectNode="SelectNode"
+                                     OnSelectPlace="SelectPlace"
+                                     PlaceTitle="UiText.TraceLogPlaceTooltip"
+                                     OnToggleExpand="ToggleExpand"
+                                     OnToggleValue="ToggleValue"
+                                     OnToggleLocals="ToggleLocals"
+                                     LocalsGroupText="@UiText.ValuesLocalsGroup"
+                                     SequenceStatusText="UiText.ValuesSequenceStatus"
+                                     RecordedSequenceTooltip="@UiText.ValuesRecordedSequenceTooltip"
+                                     LocalsNotRecordedText="@UiText.TraceLogLocalsNotRecorded"
+                                     LocalsNotRecordedTooltip="@UiText.ValuesLocalsNotRecordedTooltip"
+                                     OnToggleNode="ToggleNode"
+                                     OnOpenFold="OpenFold"
+                                     OnMenu="OpenRowMenu" />
+                </ItemContent>
+            </VirtualizedList>
+            @* The way back to latest. Floats at the bottom right of the list only while away from the end or pinned (also tells that there are new rows below). *@
+            @if (IsPinned || !_follow)
+            {
+                <ToolButton data-trace-log-action="latest"
+                            WayBack="@(IsPinned ? ToolButtonWayBack.Ordinary : ToolButtonWayBack.None)"
+                            title="@UiText.TraceLogLatestTooltip(IsPinned, IsRecording)"
+                            OnClick="ReturnToLatest">@UiText.TraceLogLatest(IsRecording)</ToolButton>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // Number of rows below to search again when looking for the same row across a re-render, if the row visible at the top has left the window.
+    private const int AnchorSearchRows = 50;
+
+    // Number of rows measured when fitting the width of Place (from the end), the minimum number of characters, and the indent of one level (same as --trace-indent in CSS).
+    private const int MaxFitRows = 2000;
+    private const int MinFitChars = 8;
+    private const int IndentPx = 14;
+
+    private static readonly TraceLogOrder[] Orders = [TraceLogOrder.Tree, TraceLogOrder.Time];
+
+    private RenderScheduler _render = default!;
+    private VirtualizedList<TraceLogRow>? _list;
+    private RunState? _run;
+    private TraceLogIndex _index = TraceLogIndex.Empty;
+    private TraceTreeIndex _tree = TraceTreeIndex.Empty;
+
+    // The tree is built off the renderer (its cost grows with the retained records) and swapped in when done. Two sets of containers alternate:
+    // the build writes into the spare one while the rows shown keep reading the other.
+    private PacedBackgroundWork _treeWork = default!;
+    private TraceTreeContainers? _spareContainers;
+
+    // Copies of the expansion state that the builds read (the sets of this pane change on the renderer while a build runs). Made again only after they changed.
+    private TreeSets? _treeSets;
+
+    // Advances whenever the tree is emptied other than by a build (order, filter, run). A build that started before is dropped when it ends.
+    private int _treeEpoch;
+
+    // The tree swapped in was already this old, and a newer one is waiting: tell that what is shown is behind.
+    private static readonly TimeSpan TreeBehindAfter = TimeSpan.FromSeconds(1);
+    private bool _isTreeBehind;
+
+    // The Focus changed since the last render pass (a person's operation: the rebuild does not wait for the pacing). Set from the Focus notification, 0 / 1.
+    private int _focusChanged;
+
+    // The ViewOptions of the Viewpoint owns the view options (order, and the columns and Place width per order). The view last applied to rendering (only changed parts are fitted again).
+    private TraceLogViewSettings View => ViewOptions.Current.TraceLog;
+    private TraceLogViewSettings _appliedView = default!;
+
+    // Fits the width of Place to the content (once, in the rebuild after a person's operation). Not fitted again for new trace events.
+    private bool _fitPlacePending = true;
+
+    // Local display state: filter depth (place level, whether to filter by set), following, expanded hits, closed nodes, opened folds, and the number of rows to correct.
+    private TraceLogPlaceDepth _placeDepth = TraceLogPlaceDepth.All;
+    private bool _filterBySet;
+    private bool _follow = true;
+    private readonly HashSet<TraceLogHitKey> _expanded = [];
+
+    // Values opened in the value tree of an expanded hit (opened one level at a time). Closing the hit discards those of that hit.
+    private readonly HashSet<TraceLogValueKey> _openedValues = [];
+    private readonly HashSet<long> _closed = [];
+    private readonly HashSet<TraceLogFoldKey> _openedFolds = [];
+    private int _pendingShiftRows;
+
+    // Expansion, closed nodes or opened folds changed (the next rebuild must not reuse the previous tree as is).
+    private bool _viewChanged;
+
+    // Content of the breadcrumbs (what the Focus points to), and the depth actually filtering (the finest level of the Focus, if the Focus does not go down to that depth).
+    private IReadOnlyList<TraceLogPlaceCrumb> _places = [];
+    private TraceLogPlaceDepth _effectiveDepth;
+    private (long Revision, Guid RunId, int ProjectCount, TraceLogSetFilter Filter)? _setFilterCache;
+
+    // The "now here" row in time order, and the Focus at the last scroll to "now here" (a re-render at the same tick does not move the scroll position).
+    private int? _cursor;
+    private (Guid RunId, ulong TickSeq, ulong? HitSeq)? _followedCursor;
+
+    private bool IsTree => View.Order == TraceLogOrder.Tree;
+
+    private int RowCount => IsTree ? _tree.RowCount : _index.RowCount;
+
+    private TraceLogHead Head => IsTree ? _tree.Head : _index.Head;
+
+    private bool IsRecording => Focus.Mode == FocusMode.Recording;
+
+    // While pinned, what is followed is not the end but the "now here" row (regardless of where to read).
+    private bool IsPinned => Focus.IsPinned;
+
+    private string CurrentSetName => Store.ObservationConfiguration.Snapshot.Accepted.CurrentSet.Name;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        _treeWork = new PacedBackgroundWork(BackgroundRunner, InvokeAsync, _render.Request, Time, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        Operations.TraceLogNarrowRequested += OnNarrowRequested;
+        ViewOptions.Changed += OnViewOptionsChanged;
+        Problems.Changed += OnProblemsChanged;
+        _appliedView = View;
+        Rebuild();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // In a render without the list (empty state), @ref still points to the previous part, so the row count is also checked.
+        if (_list is null || _run is null || RowCount == 0)
+        {
+            return;
+        }
+
+        if (IsPinned)
+        {
+            // While pinned, scrolls to the "now here" row, not the end. Moves only when T changes (a re-render at the same T never takes away the position being read).
+            if (CursorRow is { } cursorRow && _followedCursor != (_run.RunId, _run.TickSeq, Focus.HitSeq))
+            {
+                _followedCursor = (_run.RunId, _run.TickSeq, Focus.HitSeq);
+                _pendingShiftRows = 0;
+                await _list.ScrollIntoViewAsync(cursorRow);
+            }
+            else
+            {
+                await ShiftPendingRowsAsync();
+            }
+
+            return;
+        }
+
+        // While following, the list keeps the end in view by itself (FollowEnd).
+        _followedCursor = null;
+        if (_follow)
+        {
+            _pendingShiftRows = 0;
+        }
+        else
+        {
+            await ShiftPendingRowsAsync();
+        }
+    }
+
+    // Shifts back by the rows added / removed above the viewed rows, keeping the viewed rows in place (eviction at the start of the window, rows coming and going in the middle of the tree).
+    private async Task ShiftPendingRowsAsync()
+    {
+        if (_pendingShiftRows != 0 && _list is not null)
+        {
+            var rows = _pendingShiftRows;
+            _pendingShiftRows = 0;
+            await _list.ShiftRowsAsync(rows);
+        }
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        _treeWork.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        Operations.TraceLogNarrowRequested -= OnNarrowRequested;
+        ViewOptions.Changed -= OnViewOptionsChanged;
+        Problems.Changed -= OnProblemsChanged;
+    }
+
+    private void OnProblemsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // The view options changed (the popover of `⋯` in the heading, or the order choice and the width grip of this pane). If the order changed, lays out again; if the columns or the auto width changed, fits the width of Place again.
+    private void OnViewOptionsChanged() => _ = InvokeAsync(() =>
+    {
+        ApplyView();
+        StateHasChanged();
+    });
+
+    private void ApplyView()
+    {
+        var (before, after) = (_appliedView, View);
+        _appliedView = after;
+        if (before.Order != after.Order)
+        {
+            _fitPlacePending = true;
+            Relayout();
+        }
+        else if (!ReferenceEquals(before.Current.Columns, after.Current.Columns) || (before.Current.PlaceWidth.IsFixed && !after.Current.PlaceWidth.IsFixed))
+        {
+            FitPlace();
+        }
+    }
+
+    // After rebuilding, fits the width of Place if it follows a person's operation (when the pane is shown, fits when rows appear).
+    // isUrgent: a person is waiting for the result (an operation of this pane). False for the rebuilds that follow new records.
+    private void Rebuild(bool isUrgent = true)
+    {
+        RebuildRows(isUrgent);
+        if (_fitPlacePending && RowCount > 0)
+        {
+            FitPlace();
+        }
+    }
+
+    private void RebuildRows(bool isUrgent)
+    {
+        // The mode of the Focus chooses where to read (the live window, or the opened Recording). The window is borrowed through the same port in both cases.
+        var runs = FocusRuns.Of(Store, Focus);
+        _run = Focus.RunId is { } runId ? runs.FindRun(runId) : null;
+        var snapshot = Store.ObservationConfiguration.Snapshot;
+        _places = TraceLogCrumbsProjection.Places(_run, Focus, UiText.TraceLogLine);
+        _effectiveDepth = TraceLogCrumbsProjection.Effective(_placeDepth, _places);
+
+        var range = _run is null ? null : runs.TickRangeOf(_run.RunId);
+        if (_run is null || range is not { } window)
+        {
+            _index = TraceLogIndex.Empty;
+            EmptyTree();
+            _cursor = null;
+            return;
+        }
+
+        // The target is always all projects of the run (the tree crosses projects. They share tick numbers, so they can be merged in tick order).
+        var sources = new List<TraceLogSource>();
+        foreach (var project in _run.Projects.OrderBy(project => project.ProjectName, StringComparer.Ordinal).ThenBy(project => project.BuildId))
+        {
+            // The Read Port decides the supplied range (LIVE = all ticks of the run / Recording = the whole recorded range). Only what remains in the window is returned. null after the run ends (no window).
+            if (runs.CaptureTraceTickHistory(_run.RunId, project.BuildId, window.From, window.To) is { } history)
+            {
+                sources.Add(new TraceLogSource(_run.RunId, project, history));
+            }
+        }
+
+        var filter = TraceLogCrumbsProjection.Filter(_run, Focus, _effectiveDepth, _filterBySet ? SetFilter(_run, snapshot) : null);
+        var end = Store.FindRun(_run.RunId)?.End;
+        if (!IsTree)
+        {
+            EmptyTree();
+            _index = TraceLogProjection.BuildIndex(sources, filter, _expanded, _index, _run.Unrecorded, _run.RecordingReadIssues, end, _run.RecordingNodeReadIssue, _openedValues);
+            _cursor = TraceLogProjection.Cursor(_index, _run.TickSeq, FocusHit);
+            // Shifts back by the rows that moved up because the start of the window was evicted.
+            _pendingShiftRows -= _index.EvictedRowCount;
+            return;
+        }
+
+        _index = TraceLogIndex.Empty;
+        _cursor = null;
+        var executionRunId = _run.RunId;
+        var focusTickSeq = _run.TickSeq;
+        var head = new TraceLogHead(_run.Unrecorded, _run.RecordingReadIssues, sources.Any(source => source.History.IsHeadTruncated), end, _run.RecordingNodeReadIssue);
+
+        // Nothing that decides the rows changed: keep the tree shown. Not while a build runs (its result, built from an older state, would replace this one after the check).
+        if (!_viewChanged && !_treeWork.IsRunning && _treeSets is { } shown
+            && TraceTreeProjection.Reuse(_tree, sources, filter, shown.Expanded, focusTickSeq, head) is { } same)
+        {
+            _tree = same;
+            _isTreeBehind = false;
+            return;
+        }
+
+        if (_viewChanged || _treeSets is null)
+        {
+            _treeSets = new TreeSets(
+                new HashSet<TraceLogHitKey>(_expanded), new HashSet<long>(_closed), new HashSet<TraceLogFoldKey>(_openedFolds), new HashSet<TraceLogValueKey>(_openedValues));
+        }
+
+        // Everything the build reads is captured here, on the renderer (the node table is read through the Read Port, which any thread may call).
+        var sets = _treeSets;
+        var containers = _spareContainers ?? new TraceTreeContainers();
+        var (epoch, capturedAt, viewChanged) = (_treeEpoch, Time.GetTimestamp(), _viewChanged);
+        _spareContainers = null;
+        _viewChanged = false;
+        var started = _treeWork.TryStart(
+            () => TraceTreeProjection.Build(
+                sources, filter, sets.Expanded, sets.Closed, sets.OpenedFolds, focusTickSeq,
+                nodeIds => runs.CollectExecutionNodes(executionRunId, nodeIds), head, containers, sets.OpenedValues),
+            built => ApplyTree(built, epoch, capturedAt),
+            isUrgent);
+        if (!started)
+        {
+            _spareContainers = containers;
+            _viewChanged = viewChanged;
+        }
+    }
+
+    private void ApplyTree(TraceTreeIndex built, int epoch, long capturedAt)
+    {
+        if (epoch != _treeEpoch || !IsTree)
+        {
+            // The order, the filter or the run changed meanwhile. Another build follows (or none is needed); this one is not shown.
+            _spareContainers ??= built.Containers;
+            return;
+        }
+
+        // In the tree, rows also come and go in the middle, so the row visible at the top is remembered by identity, and after swapping, the same row is aligned to the same position.
+        var anchor = TopAnchor();
+        var previous = _tree;
+        _tree = built;
+        if (!ReferenceEquals(previous, TraceTreeIndex.Empty))
+        {
+            _spareContainers = previous.Containers;
+        }
+
+        if (anchor is { } kept && TraceTreeProjection.RowOf(_tree, kept.Anchor) is { } row)
+        {
+            _pendingShiftRows += row - kept.Row;
+        }
+
+        _isTreeBehind = _treeWork.IsWaiting && Time.GetElapsedTime(capturedAt) >= TreeBehindAfter;
+        if (_fitPlacePending && RowCount > 0)
+        {
+            FitPlace();
+        }
+
+        StateHasChanged();
+    }
+
+    // Empties the tree other than by a build (the containers go back to the spare, and a build that is running is dropped when it ends).
+    private void EmptyTree()
+    {
+        _isTreeBehind = false;
+        if (ReferenceEquals(_tree, TraceTreeIndex.Empty) && !_treeWork.IsRunning)
+        {
+            return;
+        }
+
+        _treeEpoch++;
+        if (!ReferenceEquals(_tree, TraceTreeIndex.Empty))
+        {
+            _spareContainers ??= _tree.Containers;
+            _tree = TraceTreeIndex.Empty;
+        }
+    }
+
+    private sealed record TreeSets(
+        IReadOnlySet<TraceLogHitKey> Expanded, IReadOnlySet<long> Closed, IReadOnlySet<TraceLogFoldKey> OpenedFolds, IReadOnlySet<TraceLogValueKey> OpenedValues);
+
+    // Identity of the row visible at the top. If that row is a head notice row, searches downward. null if the position is not known yet (shifts nothing).
+    private (TraceTreeAnchor Anchor, int Row)? TopAnchor()
+    {
+        if (_list?.TopRow is not { } top)
+        {
+            return null;
+        }
+
+        // Corrections not yet delivered are included in the position (the next rebuild may come before the render).
+        var first = top + _pendingShiftRows;
+        for (var row = Math.Max(first, 0); row < Math.Min(first + AnchorSearchRows, _tree.RowCount); row++)
+        {
+            if (TraceTreeProjection.AnchorAt(_tree, row) is { } anchor)
+            {
+                return (anchor, row);
+            }
+        }
+
+        return null;
+    }
+
+    private TraceLogSetFilter SetFilter(RunState run, ObservationConfigurationSnapshot snapshot)
+    {
+        // The intent changes only when the configuration changes (switching the current set also advances the revision), so it is reused while the revision and the run's projects are the same.
+        if (_setFilterCache is { } cached && cached.Revision == snapshot.Revision && cached.RunId == run.RunId
+            && cached.ProjectCount == run.Projects.Count)
+        {
+            return cached.Filter;
+        }
+
+        var filter = TraceLogCrumbsProjection.SetFilter(run, snapshot);
+        _setFilterCache = (snapshot.Revision, run.RunId, run.Projects.Count, filter);
+        return filter;
+    }
+
+    // "Now here" is the row of the selected hit, if one is selected (if hidden in the tree, the row hiding it). Otherwise, the row of the last trace event up to the tick of the Focus.
+    private int? CursorRow => IsTree ? FocusHitRow ?? _tree.CursorRow : _cursor;
+
+    private TraceLogHitKey? FocusHit =>
+        Focus.HitSeq is { } hitSeq && Focus.BuildId is { } buildId && Focus.TickSeq is { } tickSeq ? new TraceLogHitKey(buildId, tickSeq, hitSeq) : null;
+
+    private int? FocusHitRow => FocusHit is { } hit
+        ? TraceTreeProjection.RowOf(_tree, new TraceTreeAnchor(0, hit.BuildId, hit.TickSeq, TraceTreeEventKind.Hit, hit.HitSeq, 0))
+        : null;
+
+    private TraceLogRow RowAt(int index)
+    {
+        // The Focus (the selected node and hit) is not a fact of the row, so it is overlaid here.
+        var focusHit = FocusHit;
+        if (IsTree)
+        {
+            var built = TraceTreeProjection.RowAt(_tree, index);
+            if (built.Node is { } node)
+            {
+                return node.NodeId == Focus.ExecutionNodeId ? built with { IsSelected = true } : built;
+            }
+
+            // While a hit is selected, its row is "now here" (if hidden, the row hiding it. If the filter leaves it out, the cursor of the index stays).
+            if (focusHit is null || FocusHitRow is not { } hitRow)
+            {
+                return built;
+            }
+
+            var isFocusHit = built.Hit?.Key == focusHit;
+            var isCursor = index == hitRow;
+            return isFocusHit || isCursor != built.IsCursor ? built with { IsSelected = isFocusHit, IsCursor = isCursor } : built;
+        }
+
+        var row = TraceLogProjection.RowAt(_index, index);
+        if (index == _cursor)
+        {
+            row = row with { IsCursor = true };
+        }
+
+        if (focusHit is not null && row.Hit?.Key == focusHit)
+        {
+            row = row with { IsSelected = true };
+        }
+
+        // If it is the same statement as the previous row, the place is dimmed (not omitted).
+        if (row.Location is { } location && index > 0 && TraceLogProjection.RowAt(_index, index - 1).Location is { } previous
+            && previous.BuildId == location.BuildId && previous.StatementId == location.StatementId)
+        {
+            row = row with { IsSamePlace = true };
+        }
+
+        // Rows after the tick of the Focus are gray (a click moves forward).
+        return _run is not null && row.TickSeq > _run.TickSeq ? row with { IsAfterFocus = true } : row;
+    }
+
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    private void OnFocusChanged()
+    {
+        Volatile.Write(ref _focusChanged, 1);
+        _render.Request();
+    }
+
+    private void Render()
+    {
+        Rebuild(isUrgent: Interlocked.Exchange(ref _focusChanged, 0) != 0);
+        StateHasChanged();
+    }
+
+    // Stopping following by whether it is at the end is the convention while the tick of the Focus is latest. While pinned, scrolls to "now here" whenever the tick of the Focus changes, and scrolling does not turn it off (the position moved to is kept until the tick changes next).
+    // The list notifies only a person's scrolls, excluding its own (so its own scroll to the end is never misread as "at the end").
+    private void OnUserScroll(bool atEnd)
+    {
+        if (!IsPinned)
+        {
+            _follow = atEnd;
+        }
+    }
+
+    // Returns to latest (the same meaning everywhere: releases the pin and views latest of where we read). The list returns to following the end.
+    private void ReturnToLatest()
+    {
+        _follow = true;
+        Focus.ReturnToLatest();
+    }
+
+    // Changing the order or filter changes the whole sequence of rows, so the previous position is not carried over (if following, scrolls again to the end or "now here").
+    private void Relayout()
+    {
+        _pendingShiftRows = 0;
+        _followedCursor = null;
+        EmptyTree();
+        _index = TraceLogIndex.Empty;
+        Rebuild();
+    }
+
+    private void SelectOrder(TraceLogOrder order) =>
+        ViewOptions.Update(values => values with { TraceLog = values.TraceLog with { Order = order } });
+
+    private string OrderLabel(TraceLogOrder order) => order == TraceLogOrder.Tree ? UiText.TraceLogOrderTree : UiText.TraceLogOrderTime;
+
+    private IReadOnlyDictionary<string, object> OrderAttributes(TraceLogOrder order) =>
+        new Dictionary<string, object> { ["data-order-toggle"] = DataValue.Of(order), ["title"] = UiText.TraceLogOrderTooltip(order) };
+
+    private void DragPlace(double deltaPx) =>
+        ViewOptions.Update(values => values with { TraceLog = values.TraceLog.WithCurrent(values.TraceLog.Current with { PlaceWidth = values.TraceLog.Current.PlaceWidth.Drag(deltaPx) }) });
+
+    // Right-click on the column headers: opens the same view options popover as `⋯` in the pane heading, at the clicked point.
+    private void OpenViewOptions(MouseEventArgs e) => ViewOptions.OpenChooser(PaneSlot.TraceLog, e.ClientX, e.ClientY);
+
+    // Fits the width of the Place column to the deepest level and the longest text of the shown rows (unchanged while fixed). With many rows, only a number counted from the end is measured (newer rows are viewed more).
+    private void FitPlace()
+    {
+        _fitPlacePending = false;
+        var current = View.Current;
+        if (current.PlaceWidth.IsFixed || RowCount == 0)
+        {
+            return;
+        }
+
+        var (chars, depth) = (0, 0);
+        for (var index = Math.Max(0, RowCount - MaxFitRows); index < RowCount; index++)
+        {
+            var row = RowAt(index);
+            var length = TraceLogPlaceText.Length(row, current, NodeText, UiText.TraceLogFold, UiText.TraceLogLine);
+            if (length > 0)
+            {
+                chars = Math.Max(chars, length);
+                depth = Math.Max(depth, row.Depth);
+            }
+        }
+
+        var fitted = current.PlaceWidth.Fit(Math.Max(chars, MinFitChars), depth * IndentPx);
+        ViewOptions.Update(values => values with { TraceLog = values.TraceLog.WithCurrent(values.TraceLog.Current with { PlaceWidth = fitted }) });
+        _appliedView = View;
+    }
+
+    // `Filter Trace Log here` in the operation menu: the Focus is already moved, so only the filter depth is changed (the same as clicking a breadcrumb).
+    private void OnNarrowRequested(TraceLogPlaceDepth depth) => _ = InvokeAsync(() =>
+    {
+        SelectPlaceDepth(depth);
+        StateHasChanged();
+    });
+
+    private void SelectPlaceDepth(TraceLogPlaceDepth depth)
+    {
+        _placeDepth = depth;
+        Relayout();
+    }
+
+    private void FilterBySet(bool filter)
+    {
+        _filterBySet = filter;
+        Relayout();
+    }
+
+    private void ToggleExpand(TraceLogHitKey key)
+    {
+        if (_expanded.Remove(key))
+        {
+            _openedValues.RemoveWhere(value => value.Hit == key);
+        }
+        else
+        {
+            _expanded.Add(key);
+        }
+
+        _viewChanged = true;
+        Rebuild();
+    }
+
+    // Opens / closes one value of the value tree (open is the state after the click). Closing also discards the values opened under it.
+    private void ToggleValue(TraceLogRowView.ValueToggle toggle)
+    {
+        var key = toggle.Key;
+        if (toggle.Open == _openedValues.Contains(key))
+        {
+            return;
+        }
+
+        if (toggle.Open)
+        {
+            _openedValues.Add(key);
+        }
+        else
+        {
+            var under = key.Path + ".";
+            _openedValues.RemoveWhere(value => value.Hit == key.Hit && (value.Path == key.Path || value.Path.StartsWith(under, StringComparison.Ordinal)));
+        }
+
+        _viewChanged = true;
+        Rebuild();
+    }
+
+    // The set remembers "toggled from the initial state" for the group, so a toggle only flips the key.
+    private void ToggleLocals(TraceLogValueKey key)
+    {
+        if (!_openedValues.Remove(key))
+        {
+            _openedValues.Add(key);
+        }
+
+        _viewChanged = true;
+        Rebuild();
+    }
+
+    private void ToggleNode(long nodeId)
+    {
+        if (!_closed.Remove(nodeId))
+        {
+            _closed.Add(nodeId);
+        }
+
+        _viewChanged = true;
+        _fitPlacePending = true;
+        Rebuild();
+    }
+
+    private void OpenFold(TraceLogFoldKey key)
+    {
+        _openedFolds.Add(key);
+        _viewChanged = true;
+        _fitPlacePending = true;
+        Rebuild();
+    }
+
+    /// <summary>The time and value parts of a hit row = selects that hit (the place becomes that statement, pinned to the tick of the row. Regardless of where to read).</summary>
+    private void SelectHit(TraceLogRow row)
+    {
+        if (row is { Hit: { } hit, Location: { FileIndex: >= 0 } location })
+        {
+            Focus.SelectHit(location.RunId, location.BuildId, location.FileIndex, location.StatementId, row.TickSeq, hit.Key.HitSeq);
+        }
+    }
+
+    /// <summary>A node row = selects that node (the place becomes the method, or the statement at the head of the loop. Does not change the position in time). A node without a node record, or whose code cannot be looked up, cannot be selected.</summary>
+    private void SelectNode(long nodeId)
+    {
+        if (_run is not null && FocusNodePolicy.FindNode(FocusRuns.Of(Store, Focus), _run.RunId, nodeId) is { } node
+            && FocusNodePolicy.CodeOf(_run, node) is { BuildId: { } buildId, FileIndex: { } fileIndex } place)
+        {
+            Focus.SelectExecutionNode(_run.RunId, buildId, fileIndex, place.MethodIndex, place.StatementId, nodeId);
+        }
+    }
+
+    /// <summary>The time part of a wait row = jumps to that statement and pins to the tick of the row (something with time was selected. Regardless of where to read).</summary>
+    private void Jump(TraceLogLocation location)
+    {
+        if (location.FileIndex >= 0)
+        {
+            Focus.JumpToStatement(location.RunId, location.BuildId, location.FileIndex, location.StatementId, location.TickSeq);
+        }
+    }
+
+    /// <summary>The place part of a row = only jumps to that statement (only the place was selected. Does not change the position in time).</summary>
+    private void SelectPlace(TraceLogLocation location)
+    {
+        if (location.FileIndex >= 0)
+        {
+            Focus.JumpToStatement(location.RunId, location.BuildId, location.FileIndex, location.StatementId);
+        }
+    }
+
+    /// <summary>
+    /// Right-click on a row: opens the operation menu of the target at the clicked point (ObjectOperations owns items and execution). Does not change the Focus (the menu title tells what it acts on).
+    /// Hit / wait row = trace event (`Copy row` + the statement menu), one value in a hit row / opened value row = value, method node = method (the same menu as Methods rows).
+    /// </summary>
+    private void OpenRowMenu(TraceLogRowView.RowMenu menu)
+    {
+        if (_run is null || TargetOf(_run, menu) is not { } target)
+        {
+            return;
+        }
+
+        Operations.OpenMenu(target, RequestOrigin.TraceLog, menu.ClientX, menu.ClientY);
+    }
+
+    private OperationTarget? TargetOf(RunState run, TraceLogRowView.RowMenu menu)
+    {
+        var row = menu.Row;
+        switch (row)
+        {
+            case { Kind: TraceLogRowKind.MethodNode, Node: { } node }:
+                return MethodOf(run, node.NodeId);
+
+            case { Variable: { } variable }:
+                // A Locals variable itself can also be added (the side that builds the menu checks in the current set whether it is already an expression).
+                return new ValueOperationTarget(
+                    StatementOf(run, variable.BuildId, variable.StatementId), variable.Expression, variable.Node.Summary, variable.Origin,
+                    CanWatch: variable.Expression is not null);
+
+            // Only expression values are shown in a hit row.
+            case { Hit: { } hit, Location: { } location } when menu.ValueIndex >= 0 && menu.ValueIndex < hit.ExpressionCount:
+            {
+                var value = hit.Variables[menu.ValueIndex];
+                return new ValueOperationTarget(StatementOf(run, location.BuildId, location.StatementId), value.Name, value.Summary, ValueOrigin.WatchExpression, CanWatch: true);
+            }
+
+            case { Location: { } location } when menu.RowText is { } rowText:
+                return new EventOperationTarget(StatementOf(run, location.BuildId, location.StatementId), row.Hit is null ? EventOperationKind.Wait : EventOperationKind.Hit, rowText);
+
+            default:
+                return null;
+        }
+    }
+
+    // Passes the hover only for rows whose `no watch` is clickable (a hit without expressions, where an intent can be requested: live, and the project has a key).
+    private string? NoWatchTitleOf(TraceLogRow row) =>
+        row is { Hit.ExpressionCount: 0, Location: { } location } && !IsRecording
+        && !string.IsNullOrEmpty(_run?.FindProject(location.BuildId)?.InstrumentationMap.ProjectStableKey)
+            ? UiText.NoWatchPickTooltip
+            : null;
+
+    /// <summary>A click on `no watch` in a hit row: opens the popover for choosing expressions of that statement at the clicked point (does not select the hit of the row. Does not change the Focus).</summary>
+    private Task OpenWatch(TraceLogRowView.NoWatchClick click)
+    {
+        if (IsRecording || _run is null || click.Row.Location is not { } location || StatementOf(_run, location.BuildId, location.StatementId) is not { } statement)
+        {
+            return Task.CompletedTask;
+        }
+
+        return Operations.RunAsync(statement, OperationKind.Watch, RequestOrigin.TraceLog, click.ClientX, click.ClientY);
+    }
+
+    private StatementOperationTarget? StatementOf(RunState run, Guid buildId, int statementId) =>
+        run.FindProject(buildId) is { } project ? Operations.StatementTargetOf(project, run.RunId, statementId) : null;
+
+    // The method of a method node (the same place as when the node is selected). A node without a node record, or whose code cannot be looked up, has no menu.
+    private MethodPlaceOperationTarget? MethodOf(RunState run, long nodeId)
+    {
+        if (FocusNodePolicy.FindNode(FocusRuns.Of(Store, Focus), run.RunId, nodeId) is not { } node
+            || FocusNodePolicy.CodeOf(run, node) is not { BuildId: { } buildId, FileIndex: { } fileIndex, MethodIndex: { } methodIndex }
+            || run.FindProject(buildId) is not { } project)
+        {
+            return null;
+        }
+
+        var files = project.InstrumentationMap.FileMappings;
+        var methods = (uint)fileIndex < (uint)files.Count ? files[fileIndex].MethodMappings : null;
+        return methods is not null && (uint)methodIndex < (uint)methods.Count
+            ? new MethodPlaceOperationTarget(run.RunId, buildId, fileIndex, methodIndex, methods[methodIndex].MethodName)
+            : null;
+    }
+
+    private string NodeText(TraceLogNode node) => node switch
+    {
+        { Iteration: > 0 } => UiText.TraceLogIteration(node.Line, node.Iteration),
+        { Label.Length: > 0 } => node.Label,
+        _ => $"#{node.NodeId}",
+    };
+
+    private string WaitText(TraceLogRow row) => row.Wait switch
+    {
+        { Reason: { } reason } wait => UiText.TraceLogWaitEnd(reason, wait.WaitedMs ?? 0),
+        var wait => UiText.TraceLogWaitStart(wait?.LimitMs),
+    };
+
+    private string LossText(TraceLogLoss loss) => UiText.TraceLogLost(loss.Origin, loss.Kind, loss.Count);
+}

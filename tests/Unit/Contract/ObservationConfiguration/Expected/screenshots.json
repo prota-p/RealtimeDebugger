@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "screenshots": {
+    "src/Shop.Core": {
+      "target": "desktop"
+    },
+    "src/Shop.Host": {
+      "target": "process",
+      "longEdge": 640
+    },
+    "src/Shop.Web": {
+      "target": "window",
+      "window": {
+        "titleContains": "Shop - Edge",
+        "processName": "msedge"
+      },
+      "note": "購入画面"
+    }
+  }
+}

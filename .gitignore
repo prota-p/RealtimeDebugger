@@ -1,0 +1,44 @@
+﻿# Build output
+[Bb]in/
+[Oo]bj/
+publish/
+artifacts/
+*.nupkg
+*.snupkg
+*.binlog
+BenchmarkDotNet.Artifacts/
+
+# Test output
+[Tt]est[Rr]esult*/
+[Ll]ogs/
+*.log
+# Output written when a comparison with an expected-value file differs (tests/Unit/Support/ExpectedFile)
+tests/**/Expected/*.actual.*
+
+# Files left by editors and the OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.lscache
+*.swp
+.DS_Store
+Thumbs.db
+
+# Files that tend to hold secrets (never put them in the repository)
+.env
+.env.*
+*.pfx
+
+# Observation configuration (the defaults of this PC) and the output of run facts. Only the skill file for AI agents (.rtd/SKILL.md) is tracked
+.rtd/config/
+.rtd/session/
+.rtd/recordings/
+
+# Instructions only for this PC (AGENTS.md refers to them by name)
+AGENTS.local.md
+CLAUDE.local.md
+
+# Work records are kept in a separate repository and cloned here for use (AGENTS.md)
+records/

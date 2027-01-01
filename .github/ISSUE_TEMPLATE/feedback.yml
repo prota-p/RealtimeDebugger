@@ -1,0 +1,24 @@
+name: Feedback or request
+description: What you tried to see and could not, what was hard to read, an environment you want supported.
+labels: ["feedback"]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What were you trying to understand or do
+      description: The situation matters more than the feature. For example, "I wanted to see why this loop runs twice per frame".
+    validations:
+      required: true
+  - type: textarea
+    id: obstacle
+    attributes:
+      label: What got in the way, or what would have helped
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (optional)
+      description: OS, .NET or Unity version.
+    validations:
+      required: false

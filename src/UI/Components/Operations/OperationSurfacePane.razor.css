@@ -1,0 +1,106 @@
+/* Operation menu: items (MenuItem) stacked vertically, with lines between groups. */
+.operation-menu {
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.operation-section {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Section heading: target mark + name. Not clickable, so the text is fainter than items, aligned with the same left padding as items. */
+.operation-heading-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    color: var(--fg-muted);
+    user-select: none;
+}
+
+.operation-separator {
+    height: 1px;
+    margin: var(--space-1) 0;
+    background-color: var(--border);
+}
+
+/* Popover for choosing expressions: heading → checks of Locals → expressions that are not a single variable → input, stacked vertically. */
+.watch-popover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 180px;
+}
+
+.watch-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    margin-right: var(--space-2);
+    border: 1px solid var(--border-elevated);
+    border-radius: 2px;
+    vertical-align: middle;
+}
+
+.watch-name {
+    font-family: var(--font-code);
+}
+
+/* Extent popover: heading (expression) → 3 inputs (name and input, one row each) → how to commit and `Summary only`. */
+.extent-popover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    --text-input-flex: 0 0 auto;
+}
+
+.extent-field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.extent-label {
+    width: 6em;
+    color: var(--fg-muted);
+}
+
+.extent-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.extent-hint {
+    color: var(--fg-muted);
+}
+
+/* The mark of an expression with an extent written. Placed right after the expression name (the remove button stays at the right end). */
+.watch-extent {
+    display: inline-flex;
+    margin-left: var(--space-2);
+    margin-right: auto;
+    color: var(--fg-muted);
+}
+
+.watch-expression {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+}
+
+.operation-message,
+.operation-unit {
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}

@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Browser tests. The host assembly (DebuggerApp, in the test process), Blazor Server and the renderer of a headless browser are real, and no OS window is used -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);xUnit1031;xUnit1051</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harness\RealtimeDebugger.Tests.Harness.csproj" />
+    <ProjectReference Include="..\Fixtures\RealtimeDebugger.Tests.Fixtures.csproj" />
+    <!-- The host (exe). The assembly function DebuggerApp.Create is called in the same process -->
+    <ProjectReference Include="..\..\src\Hosts\App\RealtimeDebugger.Hosts.App.csproj" />
+    <!-- The debuggee the tests start. The only purpose is that it is built before the tests -->
+    <ProjectReference Include="..\Debuggees\WorkloadApp\WorkloadApp.csproj">
+      <ReferenceOutputAssembly>False</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The xUnit hook that outputs diagnostics on failure. An assembly attribute affects only the assembly it is applied to, so the same file as the integration tests is compiled here too -->
+  <ItemGroup>
+    <Compile Include="..\Integration\Support\IntegrationDiagnosticsAttribute.cs" Link="Support\IntegrationDiagnosticsAttribute.cs" />
+  </ItemGroup>
+
+  <!--
+    Copies the manifests of the host's static assets (RealtimeDebugger.staticwebassets.runtime.json / endpoints.json) to the test output.
+    The host reads the manifests as "app name.staticwebassets.*.json" from next to the running assembly, but a project reference does not copy them.
+    The contents of the manifests are absolute paths to the source and obj, so just copying them is enough to serve the assets
+  -->
+  <Target Name="RtdCopyHostStaticWebAssetsManifests" AfterTargets="Build">
+    <MSBuild Projects="..\..\src\Hosts\App\RealtimeDebugger.Hosts.App.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_RtdHostTargetPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <_RtdHostOutputDirectory>@(_RtdHostTargetPath->'%(RootDir)%(Directory)')</_RtdHostOutputDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RtdHostStaticWebAssetsManifest Include="$(_RtdHostOutputDirectory)RealtimeDebugger.staticwebassets.runtime.json;$(_RtdHostOutputDirectory)RealtimeDebugger.staticwebassets.endpoints.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RtdHostStaticWebAssetsManifest)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -1,0 +1,89 @@
+﻿@* The outer frame of a pane (heading, `⋯` for view options, collapse / expand, maximize). Does not know what the content is (`⋯` is only shown when told there are options, and only reports the click). *@
+
+<section class="pane" data-pane="@Slot.ToString()" data-collapsed="@Collapsed.ToString().ToLowerInvariant()">
+    @if (HeaderVisible)
+    {
+    <header class="pane-header">
+        <span class="pane-title" title="@TitleTooltip">@Title</span>
+        <span class="pane-actions">
+            @if (HasViewOptions)
+            {
+                @* The coordinates of the clicked point are needed, so the click is received by the outer span. *@
+                <span class="pane-view-options" @onclick="OnViewOptions">
+                    <IconButton data-pane-action="viewOptions" title="@Labels.ViewOptions">
+                        <Icon Name="IconName.Ellipsis" Label="@Labels.ViewOptions" />
+                    </IconButton>
+                </span>
+            }
+            @if (Collapse != PaneCollapse.None)
+            {
+                <IconButton data-pane-action="collapse" title="@CollapseLabel" OnClick="OnToggleCollapse">
+                    <Icon Name="@(Collapsed ? IconName.ChevronDown : IconName.ChevronUp)"
+                          Label="@CollapseLabel" />
+                </IconButton>
+            }
+            <IconButton data-pane-action="maximize" title="@(Maximized ? Labels.Restore : Labels.Maximize)" OnClick="OnToggleMaximize">
+                <Icon Name="@(Maximized ? IconName.Restore : IconName.Maximize)"
+                      Label="@(Maximized ? Labels.Restore : Labels.Maximize)" />
+            </IconButton>
+        </span>
+    </header>
+    }
+    @if (!Collapsed)
+    {
+        <div class="pane-body">
+            <PaneErrorBoundary Name="@Slot.ToString()">
+                @ChildContent
+            </PaneErrorBoundary>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public PaneSlot Slot { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Hover of the title (how to read the pane). null for none.</summary>
+    [Parameter]
+    public string? TitleTooltip { get; set; }
+
+    [Parameter, EditorRequired]
+    public PaneChromeLabels Labels { get; set; } = default!;
+
+    /// <summary>Whether to show the heading row (title and controls). false when the frame itself is the UI, as with the toolbar and status bar.</summary>
+    [Parameter]
+    public bool HeaderVisible { get; set; } = true;
+
+    [Parameter]
+    public PaneCollapse Collapse { get; set; }
+
+    [Parameter]
+    public bool Collapsed { get; set; }
+
+    [Parameter]
+    public bool Maximized { get; set; }
+
+    /// <summary>Whether the pane has view options (shows `⋯` in the heading).</summary>
+    [Parameter]
+    public bool HasViewOptions { get; set; }
+
+    /// <summary>`⋯` in the heading was clicked (coordinates of the clicked point).</summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnViewOptions { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggleCollapse { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggleMaximize { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string CollapseLabel => Collapse == PaneCollapse.Row
+        ? (Collapsed ? Labels.ExpandRow : Labels.CollapseRow)
+        : (Collapsed ? Labels.Expand : Labels.Collapse);
+}

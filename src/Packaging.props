@@ -1,0 +1,24 @@
+<Project>
+
+  <!--
+    Package information shared by the packages we publish (the instrumentation package and the debugger tool; the Unity tarball takes the same version).
+    Imported only by the projects that make them.
+  -->
+  <PropertyGroup>
+    <!--
+      The last released version. Raising it in a PR releases it when the PR is merged to main (.github/workflows/release.yml).
+      Only the release passes it as is. Other builds carry .dev (dotnet dev.cs pack adds the time), so they never take a released name
+      and sort after the release they are based on
+    -->
+    <RtdReleaseVersion>0.1.0-alpha.1</RtdReleaseVersion>
+    <Version Condition="'$(Version)' == ''">$(RtdReleaseVersion).dev</Version>
+
+    <Authors>prota-p</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/prota-p/RealtimeDebugger</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/prota-p/RealtimeDebugger</RepositoryUrl>
+    <!-- Records the repository and the commit in the nuspec (Source Link maps the PDBs to the same commit) -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+</Project>

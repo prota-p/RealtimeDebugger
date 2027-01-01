@@ -1,0 +1,134 @@
+/* Usage popover. Rows are packed from the left in the order "name → number → supplement". Bars and colors are only on rows of the group about loss (Room before loss). */
+
+.usage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 28em;
+    max-height: 70vh;
+    overflow-y: auto;
+    white-space: nowrap;
+}
+
+.usage-run + .usage-run {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+}
+
+.usage-title {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+}
+
+.usage-title-name,
+.usage-group-name {
+    font-weight: 600;
+}
+
+.usage-muted,
+.usage-aside,
+.usage-method,
+.usage-project {
+    color: var(--fg-muted);
+}
+
+.usage-group-head {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    margin-top: var(--space-3);
+}
+
+.usage-row,
+.usage-statement,
+.usage-share {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--row-height);
+}
+
+.usage-name {
+    flex: 0 0 10em;
+    padding-left: var(--space-3);
+}
+
+.usage-percent {
+    flex: 0 0 3em;
+    text-align: right;
+}
+
+.usage-bar {
+    flex: 0 0 7em;
+    height: 6px;
+    border-radius: 2px;
+    background-color: var(--bg-control);
+    overflow: hidden;
+}
+
+.usage-bar-fill {
+    display: block;
+    height: 100%;
+    background-color: var(--fg-muted);
+}
+
+.usage-meter[data-usage-level="warning"] .usage-percent,
+[data-usage-cycle][data-usage-level="warning"] .usage-cycle {
+    color: var(--warning);
+}
+
+.usage-meter[data-usage-level="warning"] .usage-bar-fill {
+    background-color: var(--warning);
+}
+
+.usage-meter[data-usage-level="over"] .usage-percent {
+    color: var(--lost);
+}
+
+.usage-meter[data-usage-level="over"] .usage-bar-fill {
+    background-color: var(--lost);
+}
+
+.usage-aside {
+    margin-left: auto;
+    padding-left: var(--space-3);
+}
+
+.usage-project {
+    padding-left: var(--space-3);
+}
+
+.usage-statement {
+    cursor: pointer;
+}
+
+.usage-statement[data-jumpable="false"] {
+    cursor: default;
+}
+
+.usage-statement:hover {
+    background-color: var(--bg-hover);
+}
+
+/* Only the method name and expression name shrink within a row (the place and numbers never shrink). */
+.usage-shrink {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.usage-statement-head .usage-group-name {
+    flex: 1 1 auto;
+}
+
+.usage-num {
+    flex: 0 0 3.5em;
+    text-align: right;
+}
+
+.usage-share {
+    padding-left: calc(var(--space-3) * 4);
+}

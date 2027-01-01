@@ -1,0 +1,146 @@
+/* Rows of the value tree. Indentation is by --depth (CSS variable), and the part does not measure dimensions. Colors go through tokens. */
+
+.var-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding-left: calc(var(--space-2) + var(--depth) * var(--space-3) * 2);
+    border-bottom: 1px solid var(--border-row);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.var-row:hover {
+    background-color: var(--bg-hover);
+}
+
+/* Place of the mark (root level and boundary rows). Rows without a mark also reserve the width, to align the positions of names. */
+.var-mark {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: var(--mark-size);
+}
+
+.var-live {
+    display: inline-flex;
+}
+
+.var-name {
+    color: var(--fg);
+}
+
+/* The time a boundary row was read. Added after the text, dimmed. */
+.var-read-at {
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+}
+
+.var-row[data-origin="watch-expression"] .var-name {
+    color: var(--tracepoint);
+    font-weight: 600;
+}
+
+/* The collapsed "Non-Public members" group and boundary rows. Rows only for display, not values, so their names are subdued. */
+.var-row[data-var-group] .var-name {
+    color: var(--fg-muted);
+    font-style: italic;
+}
+
+/* The count input of a sequence status row keeps the width of its text and does not stretch. */
+.var-row[data-var-group="sequence-status"] {
+    --text-input-flex: 0 0 auto;
+}
+
+/* Boundary row: from here down are values read later. Separated by a line from the recorded values above. */
+.var-row[data-var-group="live-boundary"] {
+    border-top: 1px dashed var(--border);
+}
+
+/* Mark of an expression with a written extent. Right after the expression name, and does not shrink before the type name and summary. Numbers are in the hover. */
+.var-extent {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+}
+
+.var-type {
+    color: var(--fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.var-summary {
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.var-row:not([data-eval-status="ok"]) .var-summary {
+    color: var(--warning);
+}
+
+/* Recorded at the hit, but no longer in the current set. The note after the value says so, and is not dimmed with it. */
+.var-row[data-watch-gap="notWatched"] :is(.var-name, .var-type, .var-summary) {
+    opacity: 0.5;
+}
+
+/* Does not shrink: when narrow, the value is cut before the note. */
+.var-watch-note {
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    font-style: italic;
+}
+
+/* A Watch Expression the debuggee could not compile. There is no value, so only the name is shown in the warning color. */
+.var-row[data-feedback] .var-name {
+    color: var(--warning);
+}
+
+/* Exception of a getter read later. The reason and what can be done are in the hover, so a dotted line indicates that it can be hovered. */
+.var-row[data-getter-failed] .var-summary {
+    color: var(--warning);
+    text-decoration: underline dotted;
+    cursor: help;
+}
+
+.var-row[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+/* Reason why no children are obtained after expanding (in flight / response status). */
+.var-status {
+    height: var(--row-height);
+    padding-left: calc(var(--space-2) + var(--row-height) + var(--depth) * var(--space-3) * 2);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.var-status[data-inspect-status="failed"] {
+    color: var(--warning);
+}
+
+/* `⋯` of a value row appears on hover, on the selected row, and on keyboard focus (so that the rows are not filled with `⋯`). Right after the value, and does not move the width of the row. */
+.var-row ::deep [data-row-action="more"] {
+    margin-left: var(--space-2);
+    flex: 0 0 auto;
+    visibility: hidden;
+}
+
+.var-row:hover ::deep [data-row-action="more"],
+.var-row[data-selected="true"] ::deep [data-row-action="more"],
+.var-row ::deep [data-row-action="more"]:focus-visible {
+    visibility: visible;
+}
+
+/* The input for editing in place takes the place of the name and does not push out the rest of the row. */
+.var-row ::deep [data-row-edit] {
+    flex: 0 1 24em;
+    min-width: 8em;
+}

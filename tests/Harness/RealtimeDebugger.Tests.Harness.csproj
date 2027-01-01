@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A library that drives the product from outside (CDP, starting processes, waiting, diagnostics). The CLIs in dev/tools also use it, so it does not depend on a test framework -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The name of the environment variable that passes the URL of the observation server to the debuggee (ObservationChannelOptions) -->
+    <ProjectReference Include="..\..\src\Instrumentation\RealtimeDebugger.Instrumentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Integration" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Browser" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.RealEnvironment" />
+    <InternalsVisibleTo Include="RealtimeDebugger.Tests.Platforms.Windows" />
+  </ItemGroup>
+
+</Project>

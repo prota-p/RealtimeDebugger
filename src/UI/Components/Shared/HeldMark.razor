@@ -1,0 +1,33 @@
+@* Held mark: the shape of the wait + the number of threads. This same one is used in Code lines, Values headings, observation set rows, Explorer, Methods and the status bar.
+   Infinite and finite counts are never mixed; with both, two marks are placed side by side (infinite first). The shape is chosen in the same way as the intent marks (infinite = round pause, finite = round clock), and CSS chooses the color by kind (data-held-mark).
+   The word (held) is not shown; the breakdown is in the hover (passes through the title the caller gives from IUiText). Whether it is clickable is decided by where it is placed (this part is not clickable). *@
+
+@if (!Count.IsEmpty || ShowZero)
+{
+    <span class="held-marks" @attributes="AdditionalAttributes">
+        @if (Count.Infinite > 0 || ShowZero)
+        {
+            @Mark(HeldKind.Infinite, Count.Infinite)
+        }
+        @if (Count.Finite > 0)
+        {
+            @Mark(HeldKind.Finite, Count.Finite)
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public HeldCount Count { get; set; }
+
+    /// <summary>Shows the infinite mark even at 0 (for places that always show the count, like the status bar). The finite mark only at 1 or more.</summary>
+    [Parameter]
+    public bool ShowZero { get; set; }
+
+    /// <summary>Pass-through for hover text (`title`) and the like.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private static RenderFragment Mark(HeldKind kind, int threads) =>
+        @<span class="held-mark" data-held-mark="@DataValue.Of(kind)" data-held-threads="@threads"><Icon Name="ObservationMark.IconOf(ObservationMark.WaitKindOf(kind), ObservationMarkState.On)" /><span class="held-mark-count">@threads</span></span>;
+}

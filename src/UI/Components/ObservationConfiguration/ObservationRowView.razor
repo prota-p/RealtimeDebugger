@@ -1,0 +1,347 @@
+@* A row of the observation sets pane (one row of the current set). Draws from parameters only, and knows neither the store nor the Focus. Click on the row = moves the Focus to that statement. Slot clicks, menus and in-place editing are returned to the parent.
+   Two tiers, each always with the same role: tier 1 = statement and note (mark, file name:line, note, statement text), tier 2 = expressions (an empty tier if there are none).
+   Folder, method and full text are in the hover. A row of a project not in the run is made readable by the Statement Anchor held in the configuration.
+   The targets are the statement (row), value recording and wait (slots), expressions and the note, and right-click opens the menu of that target (「操作は対象が持つ」 in coding-standards-ui.md「狭い画面の決まり」). *@
+@using RealtimeDebugger.Observation.Public.ObservationConfiguration
+
+<div class="observation-row"
+     data-frame-host
+     data-config-row
+     data-config-kind="row"
+     data-op-target="statement"
+     @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Statement, null, args.ClientX, args.ClientY))"
+     data-held-infinite="@(Item.Held is { Threads.Infinite: > 0 and var infinite } ? infinite : null)"
+     data-held-finite="@(Item.Held is { Threads.Finite: > 0 and var finite } ? finite : null)"
+     data-note="@(Item.Note is { Length: > 0 } ? "true" : null)"
+     data-project-key="@Item.ProjectStableKey"
+     data-stmt-id="@Item.StatementId"
+     data-trace="@(Item.HasTrace ? (Item.IsTracing ? "on" : "off") : "none")"
+     data-wait="@(Item.Wait is { } wait ? ObservationSetsProjection.WaitText(wait) : null)"
+     data-expression-count="@Item.Expressions.Count"
+     data-binding="@BindingValue"
+     data-judgement="@JudgementValue"
+     data-trace-binding="@(Item.TraceBinding is { } traceBinding ? DataValue.Of(traceBinding) : null)"
+     data-wait-binding="@(Item.WaitBinding is { } waitBinding ? DataValue.Of(waitBinding) : null)"
+     data-builds="@(Item.Builds is { } builds ? $"{builds.Effective}/{builds.Total}" : null)"
+     data-pending="@(IsPending ? "true" : null)"
+     data-jumpable="@(Item.Location is not null ? "true" : "false")"
+     data-selected="@(IsSelected ? "true" : null)"
+     @onclick="OnRowClick">
+    @* The heat bar is the same as in Methods (tick of the Focus. All statements of the Statement Start). Rows not in the focused run or not in the Map do not light up. The selected row is shown by the row background. *@
+    <span class="observation-cell observation-heat"><HeatBar Heat="@(Item.Heat ?? HeatSummary.Cold)" Title="@Text.HeatTooltip" /></span>
+    @* The slots for value recording and wait (the same part as the gutter): click = place ⇄ remove, right-click on the mark = the menu of that target. The wait length is added as text (edited with `Length…` in the menu). *@
+    <span class="observation-cell observation-frames">
+        @* State is an overlay on the mark: problem = `!`, waiting for a report / for the reply to a request = spinning mark, not in the focused run = dimmed (coding-standards-ui.md「粒度と種類のアイコン」). The judgement text is in the hover of that slot. *@
+        <ObservationFrame Kind="ObservationMarkKind.Trace"
+                          State="TraceMarkState"
+                          IsPlaced="Item.HasTrace"
+                          IsWaiting="IsWaitingOn(Item.IsTracing, Item.HasTrace || Item.Wait is null)"
+                          IsDim="Item.HasTrace && Item.Unjudged == ObservationConfigurationUnjudged.NotInRun"
+                          Title="@TraceTitle"
+                          data-row-frame="trace"
+                          OnClick="args => FrameAsync(ObservationConfigurationKind.Tracepoint, args)"
+                          OnMenu="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Tracepoint, null, args.ClientX, args.ClientY))" />
+        <ObservationFrame Kind="ObservationMark.WaitKindOf(Item.Wait)"
+                          State="WaitMarkState"
+                          IsPlaced="Item.Wait is not null"
+                          IsWaiting="IsWaitingOn(Item.Wait is not null, Item.Wait is not null)"
+                          IsDim="Item.Wait is not null && Item.Unjudged == ObservationConfigurationUnjudged.NotInRun"
+                          Title="@WaitTitle"
+                          data-row-frame="wait"
+                          OnClick="args => FrameAsync(ObservationConfigurationKind.WaitPoint, args)"
+                          OnMenu="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Waitpoint, null, args.ClientX, args.ClientY))" />
+        @if (Item.Wait is { } length)
+        {
+            <span class="observation-wait-length" data-wait-length>@Text.RowWaitLength(length)</span>
+        }
+    </span>
+    <span class="observation-cell observation-main" title="@RowTitle">
+        <span class="observation-line observation-statement-line">
+            @* Granularity mark (statement). In the same series as the File / Method marks of Explorer and Methods (coding-standards-ui.md「粒度と種類のアイコン」). *@
+            <Icon Name="IconName.Statement" />
+            <span class="observation-file">@PlaceText</span>
+            @* The note is next to the place and also has priority for width (this list is for reading "where and why it is being watched". The statement text goes in the remaining width, and the full text can be read in Code). *@
+            @if (IsEditingNote)
+            {
+                <TextInput @ref="_input"
+                           data-note-input="true"
+                           Value="@Draft"
+                           ValueChanged="draft => DraftChanged.InvokeAsync(draft ?? string.Empty)"
+                           OnCommit="() => OnCommitEdit.InvokeAsync(Item)"
+                           OnCancel="OnCancelEdit"
+                           StopPropagation="true"
+                           placeholder="@Text.RowNotePlaceholder"
+                           disabled="@IsPending" />
+            }
+            else
+            {
+                @if (Item.Note is { Length: > 0 } note)
+                {
+                    <span class="observation-note"
+                          data-op-target="note"
+                          @ondblclick="StartNoteAsync"
+                          @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Note, null, args.ClientX, args.ClientY))"
+                          @oncontextmenu:stopPropagation="true">
+                        <Icon Name="IconName.Note" Label="@Text.RowNoteLabel" />
+                        <span class="observation-note-text" data-row-note>@note</span>
+                    </span>
+                }
+                <span class="observation-statement-text" data-statement-text>@(Item.StatementText ?? $"#{Item.StatementId}")</span>
+            }
+        </span>
+        @* Tier 2: expressions (mark + sequence. What does not fit is elided). Double-click edits in place, right-click opens the menu of that expression. *@
+        <span class="observation-line observation-detail-line">
+            @if (EditingExpression is not null)
+            {
+                <TextInput @ref="_input"
+                           data-expression-input="@EditingExpression"
+                           Value="@Draft"
+                           ValueChanged="draft => DraftChanged.InvokeAsync(draft ?? string.Empty)"
+                           OnCommit="() => OnCommitEdit.InvokeAsync(Item)"
+                           OnCancel="OnCancelEdit"
+                           StopPropagation="true"
+                           disabled="@IsPending" />
+            }
+            else
+            {
+                @if (Item.Expressions.Count > 0)
+                {
+                    <span class="observation-expressions">
+                        <ObservationMark Kind="ObservationMarkKind.Expression" />
+                        <span class="observation-expression-list">
+                            @for (var i = 0; i < Item.Expressions.Count; i++)
+                            {
+                                var expression = Item.Expressions[i];
+                                @if (i > 0)
+                                {
+                                    <span class="observation-expression-sep">, </span>
+                                }
+                                <span class="observation-expression"
+                                      data-row-expression="@expression"
+                                      data-op-target="expression"
+                                      data-rejected="@(IsRejected(expression) ? "true" : null)"
+                                      title="@expression"
+                                      @ondblclick="() => StartExpressionAsync(expression)"
+                                      @oncontextmenu="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Expression, expression, args.ClientX, args.ClientY))"
+                                      @oncontextmenu:stopPropagation="true">@expression</span>
+                            }
+                        </span>
+                    </span>
+                }
+            }
+        </span>
+    </span>
+    @* The held mark has the same mark and hover as the heading of Values (count, time held since, limit). *@
+    <span class="observation-cell observation-held">
+        @if (Item.Held is { } held)
+        {
+            <HeldMark Count="held.Threads" title="@Text.HeldTooltip(held)" />
+        }
+    </span>
+    @* `⋯` at the right end of the row = the operation menu of this statement (same as right-click. Remove / delete are also in the menu). Normally hidden, and shown on hover, on the selected row and on keyboard focus. *@
+    <span class="observation-actions">
+        <IconButton data-config-action="more"
+                    title="@Text.OperationMoreTooltip"
+                    OnClick="args => OnMenu.InvokeAsync(new RowMenu(Item, RowPart.Statement, null, args.ClientX, args.ClientY))"
+                    StopPropagation="true">
+            <Icon Name="IconName.Ellipsis" Label="@Text.OperationMoreTooltip" />
+        </IconButton>
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ObservationRowItem Item { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ObservationSetsTexts Text { get; set; } = default!;
+
+    /// <summary>A request is in progress on this row (local state of the pane. Not in the projection, because it is not a fact).</summary>
+    [Parameter]
+    public bool IsPending { get; set; }
+
+    /// <summary>Whether this is the row of the focused statement (the selected row).</summary>
+    [Parameter]
+    public bool IsSelected { get; set; }
+
+    /// <summary>Whether the note is being edited in place (held by the pane).</summary>
+    [Parameter]
+    public bool IsEditingNote { get; set; }
+
+    /// <summary>The expression being edited in place (held by the pane). null if none is being edited.</summary>
+    [Parameter]
+    public string? EditingExpression { get; set; }
+
+    /// <summary>Draft of the in-place input (held by the pane).</summary>
+    [Parameter]
+    public string Draft { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> DraftChanged { get; set; }
+
+    /// <summary>Starts editing the note (double-click on the note).</summary>
+    [Parameter]
+    public EventCallback<ObservationRowItem> OnStartNote { get; set; }
+
+    /// <summary>Starts editing an expression (double-click on the expression).</summary>
+    [Parameter]
+    public EventCallback<RowExpression> OnStartExpression { get; set; }
+
+    /// <summary>Commit of the in-place input (Enter, or leaving the input).</summary>
+    [Parameter]
+    public EventCallback<ObservationRowItem> OnCommitEdit { get; set; }
+
+    /// <summary>Cancel of the in-place input (Esc).</summary>
+    [Parameter]
+    public EventCallback OnCancelEdit { get; set; }
+
+    /// <summary>Click on the row (only when it has a location). The argument is the jump target.</summary>
+    [Parameter]
+    public EventCallback<ObservationConfigurationLocation> OnJump { get; set; }
+
+    /// <summary>`⋯` of the row, and right-click on the row, slot marks, expressions and the note (the operation menu of that target, at the clicked point).</summary>
+    [Parameter]
+    public EventCallback<RowMenu> OnMenu { get; set; }
+
+    /// <summary>Click on the slot for value recording / wait (place ⇄ remove).</summary>
+    [Parameter]
+    public EventCallback<RowFrame> OnFrame { get; set; }
+
+    /// <summary>The kind of target clicked within the row.</summary>
+    public enum RowPart
+    {
+        Statement,
+        Tracepoint,
+        Waitpoint,
+        Note,
+        Expression,
+    }
+
+    /// <param name="Expression">The clicked expression (only for <see cref="RowPart.Expression"/>).</param>
+    public readonly record struct RowMenu(ObservationRowItem Item, RowPart Part, string? Expression, double ClientX, double ClientY);
+
+    public readonly record struct RowFrame(ObservationRowItem Item, ObservationConfigurationKind Kind, double ClientX, double ClientY);
+
+    public readonly record struct RowExpression(ObservationRowItem Item, string Expression);
+
+    private TextInput? _input;
+    private ObservationRowItem? _rendered;
+    private bool _renderedSelected;
+    private bool _renderedPending;
+    private bool _renderedEditingNote;
+    private string? _renderedEditingExpression;
+    private string _renderedDraft = string.Empty;
+    private bool _changed = true;
+    private bool _focusInput;
+
+    // While waiting for a reply the slots stay (without the marks the row's meaning is unreadable), but a click makes no request
+    private Task FrameAsync(ObservationConfigurationKind kind, MouseEventArgs args) =>
+        IsPending ? Task.CompletedTask : OnFrame.InvokeAsync(new RowFrame(Item, kind, args.ClientX, args.ClientY));
+
+    // A slot without a value recording has the shape hinting that one can be placed (hollow. Same as the gutter). An expression rejected at compile is also a problem of the value recording (it owns the expressions).
+    private ObservationMarkState TraceMarkState => IsProblem(Item.TraceBinding) || HasRejected
+        ? ObservationMarkState.Problem
+        : Item.IsTracing ? ObservationMarkState.On : ObservationMarkState.Off;
+
+    private ObservationMarkState WaitMarkState => IsProblem(Item.WaitBinding) ? ObservationMarkState.Problem : ObservationMarkState.On;
+
+    private static bool IsProblem(ObservationConfigurationEntryBindingStatus? binding) =>
+        binding is ObservationConfigurationEntryBindingStatus.Unbound or ObservationConfigurationEntryBindingStatus.Invalid;
+
+    private bool HasRejected => Item.RejectedExpressions is { Count: > 0 };
+
+    // Spinning mark: the judgement report for something sent has not arrived yet, or the reply to this row's request is awaited. The latter is overlaid on the slots that have something placed (on the value recording slot if neither has).
+    private bool IsWaitingOn(bool isSent, bool carriesRequest) =>
+        (isSent && Item.Unjudged == ObservationConfigurationUnjudged.Pending) || (IsPending && carriesRequest);
+
+    private bool IsRejected(string expression) =>
+        Item.RejectedExpressions is { Count: > 0 } rejected && rejected.Any(result => string.Equals(result.Expression, expression, StringComparison.Ordinal));
+
+    private string? BindingValue => Item.Binding is { } binding ? DataValue.Of(binding) : Item.Unjudged is { } unjudged ? DataValue.Of(unjudged) : null;
+
+    // The judgement of the row (the worse of binding and compile. The reason if there is no judgement). For reading only; the slot overlays handle the appearance.
+    private string? JudgementValue => Item.Binding switch
+    {
+        null => Item.Unjudged is { } unjudged ? DataValue.Of(unjudged) : null,
+        ObservationConfigurationEntryBindingStatus.Bound when !HasRejected => "ok",
+        _ => "warning",
+    };
+
+    // Slot hover: the judgement text of that slot, then the place / remove guidance on the last line. The value recording slot also tells the expressions rejected at compile and their reasons (the expressions in tier 2 are text only, without reasons).
+    private string TraceTitle => Item.HasTrace
+        ? JoinLines(
+            JudgementText(Item.TraceBinding, Item.IsTracing),
+            ReasonOf(Item.TraceBinding),
+            HasRejected ? string.Join("\n", Item.RejectedExpressions!.Select(result => $"{result.Expression}: {Text.CompilationFeedbackText(result)}")) : null,
+            Text.GutterHint(ObservationConfigurationKind.Tracepoint, Item.IsTracing ? GutterTone.Own : GutterTone.Off))!
+        : Text.GutterAddTooltip(ObservationConfigurationKind.Tracepoint);
+
+    private string WaitTitle => Item.Wait is null
+        ? Text.GutterAddTooltip(ObservationConfigurationKind.WaitPoint)
+        : JoinLines(JudgementText(Item.WaitBinding, isSent: true), ReasonOf(Item.WaitBinding), Text.GutterHint(ObservationConfigurationKind.WaitPoint, GutterTone.Own))!;
+
+    // The judgement text. If there are multiple builds with the same key, "M of N builds" is added (rare). The reason if there is no judgement (for something not sent, only that it is not sent).
+    private string? JudgementText(ObservationConfigurationEntryBindingStatus? binding, bool isSent) => binding is { } judged
+        ? Text.BindingStatusLabel(judged) + (Item.Builds is { } spread ? Text.BindingBuildSpread(spread) : null)
+        : Item.Unjudged is { } unjudged && (isSent || unjudged == ObservationConfigurationUnjudged.NotSent) ? Text.UnjudgedLabel(unjudged) : null;
+
+    // The judgement reason belongs to the worse judgement of the row, so the slot with that judgement tells it.
+    private string? ReasonOf(ObservationConfigurationEntryBindingStatus? binding) => binding is not null && binding == Item.Binding ? Item.BindingReason : null;
+
+    // Row hover: the place including the folder and the method, full statement text, note (the text in the row is the place with only the file name, and the elided statement and note).
+    private string? RowTitle => JoinLines(
+        Item.Location is { } location ? $"{location.File}:{location.Line} {location.Method}" : Item.AnchorFile is { } file ? $"{file} {Item.AnchorMethod}" : $"{Item.ProjectStableKey} #{Item.StatementId}",
+        Item.StatementText,
+        Item.Note);
+
+    // The place in tier 1: file name and line (for a row of a project not in the run, the file name held in the configuration. If that is missing too, the project and the statement number).
+    private string PlaceText => Item.Location is { } location
+        ? $"{FileName(location.File)}:{location.Line}"
+        : Item.AnchorFile is { } anchorFile ? FileName(anchorFile) : $"{FileName(Item.ProjectStableKey)} #{Item.StatementId}";
+
+    private static string? JoinLines(params string?[] parts)
+    {
+        var text = string.Join("\n", parts.Where(part => !string.IsNullOrEmpty(part)));
+        return text.Length == 0 ? null : text;
+    }
+
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+
+    // The parent re-renders whenever facts change, but if the inputs of this row are equal by value, no DOM diff is taken.
+    protected override void OnParametersSet()
+    {
+        var editing = IsEditingNote || EditingExpression is not null;
+        _focusInput |= editing && !(_renderedEditingNote || _renderedEditingExpression is not null);
+        _changed = !Item.Equals(_rendered)
+            || IsPending != _renderedPending
+            || IsSelected != _renderedSelected
+            || IsEditingNote != _renderedEditingNote
+            || !string.Equals(EditingExpression, _renderedEditingExpression, StringComparison.Ordinal)
+            || !string.Equals(Draft, _renderedDraft, StringComparison.Ordinal);
+        _rendered = Item;
+        _renderedPending = IsPending;
+        _renderedSelected = IsSelected;
+        _renderedEditingNote = IsEditingNote;
+        _renderedEditingExpression = EditingExpression;
+        _renderedDraft = Draft;
+    }
+
+    protected override bool ShouldRender() => _changed;
+
+    // When the in-place input appears, make it ready for typing at once (only the first time it appears. Also when coming from `Edit…` in the menu).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInput && _input is not null)
+        {
+            _focusInput = false;
+            await _input.FocusAsync();
+        }
+    }
+
+    // Clicking the row = moves the Focus to that statement (only when it is in the Map).
+    private Task OnRowClick() => Item.Location is { } location ? OnJump.InvokeAsync(location) : Task.CompletedTask;
+
+    private Task StartNoteAsync() => IsPending ? Task.CompletedTask : OnStartNote.InvokeAsync(Item);
+
+    private Task StartExpressionAsync(string expression) => IsPending ? Task.CompletedTask : OnStartExpression.InvokeAsync(new RowExpression(Item, expression));
+}

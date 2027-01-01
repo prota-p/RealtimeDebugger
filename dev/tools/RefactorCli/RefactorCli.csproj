@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RealtimeDebugger.Dev.RefactorCli</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Keep the same version as the Roslyn bundled in the SDK. If it is older, the Razor source generator is
+         not loaded because of ReferencesNewerCompiler, and type resolution in the UI silently degrades.
+         _CheckRoslynVersionMatchesSdk below warns when they drift apart -->
+    <RoslynVersion>5.12.0</RoslynVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />
+    <!-- Referenced because the namespace sync of the move command (IChangeNamespaceService) is on the Features side -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="$(RoslynVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="$(RoslynVersion)" />
+  </ItemGroup>
+
+  <!-- Makes it noticeable when the SDK is replaced. If unnoticed, this tool quietly goes back to a state where it "works but does not protect" -->
+  <Target Name="_CheckRoslynVersionMatchesSdk" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_SdkRoslynPath>$(NetCoreRoot)sdk\$(NETCoreSdkVersion)\Roslyn\bincore\Microsoft.CodeAnalysis.dll</_SdkRoslynPath>
+    </PropertyGroup>
+
+    <GetAssemblyIdentity AssemblyFiles="$(_SdkRoslynPath)" Condition="Exists('$(_SdkRoslynPath)')">
+      <Output TaskParameter="Assemblies" ItemName="_SdkRoslynIdentity" />
+    </GetAssemblyIdentity>
+
+    <Warning Condition="'@(_SdkRoslynIdentity)' != '' AND '%(_SdkRoslynIdentity.Version)' != '$(RoslynVersion).0'"
+             Code="RTD0001"
+             Text="The Roslyn of RefactorCli ($(RoslynVersion)) does not match the Roslyn bundled in SDK $(NETCoreSdkVersion) (%(_SdkRoslynIdentity.Version)). Update RoslynVersion to match (otherwise the Razor source generator is not loaded, and --verify cannot resolve the UI types. How to fix: dev/tools/RefactorCli/README.md)" />
+  </Target>
+
+</Project>

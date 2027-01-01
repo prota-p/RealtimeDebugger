@@ -1,0 +1,91 @@
+@* The two filter breadcrumbs of the Trace Log (current set and place). Lines up what the Focus and the current set point to as levels, and filters down to the clicked level.
+   data-selected tells which level is filtering. The current set is not changed here (the only entry for changing it is the observation sets pane). The pane decides what happens. *@
+
+@* The lead group has the same label and border as the filter groups, so that every choice in the bar says its name first. *@
+@if (Lead is not null)
+{
+    <span class="trace-crumbs trace-crumbs-fixed">
+        <span class="trace-crumbs-label" title="@LeadLabelTitle">@LeadLabel</span>
+        @Lead
+    </span>
+}
+<span class="trace-crumbs" data-crumbs="set" data-set-filter="@(IsSetFiltered ? "true" : "false")">
+    <span class="trace-crumbs-label" title="@SetLabelTitle">@SetLabel</span>
+    <ToolButton Shape="ToolButtonShape.Pill" data-crumb="all" data-selected="@(IsSetFiltered ? "false" : "true")" title="@AllSetTitle" OnClick="() => OnFilterSet.InvokeAsync(false)">@AllText</ToolButton>
+    <span class="trace-crumb-separator">›</span>
+    <ToolButton Shape="ToolButtonShape.Pill" Shrinks="true" data-crumb="set" data-selected="@(IsSetFiltered ? "true" : "false")" title="@($"{SetName}\n{CrumbTitle}")" OnClick="() => OnFilterSet.InvokeAsync(true)">@SetName</ToolButton>
+</span>
+<span class="trace-crumbs" data-crumbs="place" data-place-depth="@DataValue.Of(PlaceDepth)">
+    <span class="trace-crumbs-label" title="@PlaceLabelTitle">@PlaceLabel</span>
+    <ToolButton Shape="ToolButtonShape.Pill" data-crumb="all" data-selected="@(PlaceDepth == TraceLogPlaceDepth.All ? "true" : "false")" title="@AllPlaceTitle" OnClick="() => OnSelectPlaceDepth.InvokeAsync(TraceLogPlaceDepth.All)">@AllText</ToolButton>
+    @foreach (var place in Places)
+    {
+        <span class="trace-crumb-separator">›</span>
+        <ToolButton Shape="ToolButtonShape.Pill" Shrinks="true"
+                    data-crumb="@DataValue.Of(place.Depth)"
+                    data-selected="@(place.Depth == PlaceDepth ? "true" : "false")"
+                    data-narrowed="@(place.Depth <= PlaceDepth ? "true" : "false")"
+                    title="@($"{place.Title}\n{CrumbTitle}")"
+                    OnClick="() => OnSelectPlaceDepth.InvokeAsync(place.Depth)">@place.Text</ToolButton>
+    }
+</span>
+
+@code {
+    /// <summary>Name of the current set.</summary>
+    [Parameter, EditorRequired]
+    public string SetName { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool IsSetFiltered { get; set; }
+
+    /// <summary>Levels of the place (as far as the Focus has them).</summary>
+    [Parameter]
+    public IReadOnlyList<TraceLogPlaceCrumb> Places { get; set; } = [];
+
+    /// <summary>The depth actually filtering.</summary>
+    [Parameter]
+    public TraceLogPlaceDepth PlaceDepth { get; set; }
+
+    /// <summary>A set level was clicked (true = filter by the current set, false = no filter).</summary>
+    [Parameter]
+    public EventCallback<bool> OnFilterSet { get; set; }
+
+    /// <summary>A place level was clicked (filters down to that level).</summary>
+    [Parameter]
+    public EventCallback<TraceLogPlaceDepth> OnSelectPlaceDepth { get; set; }
+
+    /// <summary>A group the pane places before the filters (the order choice), and its label.</summary>
+    [Parameter]
+    public RenderFragment? Lead { get; set; }
+
+    [Parameter]
+    public string LeadLabel { get; set; } = string.Empty;
+
+    /// <summary>Hovers of the three labels (what the group chooses or filters).</summary>
+    [Parameter]
+    public string? LeadLabelTitle { get; set; }
+
+    [Parameter]
+    public string? SetLabelTitle { get; set; }
+
+    [Parameter]
+    public string? PlaceLabelTitle { get; set; }
+
+    [Parameter]
+    public string SetLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public string PlaceLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public string AllText { get; set; } = string.Empty;
+
+    [Parameter]
+    public string AllSetTitle { get; set; } = string.Empty;
+
+    [Parameter]
+    public string AllPlaceTitle { get; set; } = string.Empty;
+
+    [Parameter]
+    public string CrumbTitle { get; set; } = string.Empty;
+}

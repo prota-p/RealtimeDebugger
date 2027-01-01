@@ -1,0 +1,95 @@
+/* Column layout of one row of the list (date and time, choice for deletion, first and last screen, run, note, close). The limits of the content columns put close right after the content. */
+
+.recording-row {
+    display: grid;
+    grid-template-columns: 20px 140px 132px minmax(160px, 420px) minmax(120px, 300px) auto;
+    justify-content: start;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--row-height);
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--border-row);
+    white-space: nowrap;
+}
+
+/* Clicking the row enters it (a row that cannot be opened is not clickable). */
+.recording-row[role="button"] {
+    cursor: pointer;
+}
+
+.recording-row[role="button"]:hover {
+    background-color: var(--bg-hover);
+}
+
+.recording-row[data-viewing="true"] {
+    background-color: var(--selection);
+}
+
+.recording-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-1);
+}
+
+/* The first and the last screen. The images set the height of a row that has them; a row without them stays one line high. */
+.recording-preview {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--fg-muted);
+}
+
+.recording-preview-image {
+    display: block;
+    width: 52px;
+    height: 32px;
+    margin: var(--space-1) 0;
+    border: 1px solid var(--border);
+    object-fit: contain;
+    background-color: var(--bg-page);
+}
+
+/* The cell is the click target of the checkbox, so that a click just beside it does not enter the row. */
+.recording-select {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    cursor: default;
+}
+
+.recording-checkbox {
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.recording-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.recording-time {
+    display: flex;
+    align-items: center;
+    font-family: var(--font-code);
+    font-size: var(--code-font-size);
+}
+
+/* Saved since the list was last opened (the same badge as the count on the toolbar segment). */
+.recording-new {
+    display: inline-flex;
+    margin-left: var(--space-2);
+}
+
+.recording-runs {
+    display: flex;
+    gap: var(--space-3);
+}
+
+.recording-note {
+    color: var(--fg-muted);
+}
+
+/* A request is in progress. Not a fact, so the color does not change; it is only dimmed. */
+.recording-row[data-pending="true"] {
+    opacity: 0.5;
+}

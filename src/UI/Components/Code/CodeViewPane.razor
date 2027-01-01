@@ -1,0 +1,568 @@
+@* Shows the focused file at statement resolution with the heat intensity of its build. What is drawn is the source as of the build of the focused run.
+   The mode of the Focus chooses where to read (live, or the opened Recording). For a Recording, the marks of intent (the gutter marks (value recording, wait)) and the notice bars about intent are not shown (the marks of facts are the same). *@
+@implements IDisposable
+@inject IObservationState Store
+@inject FocusState Focus
+@inject SourceFileCache SourceFiles
+@inject IDebuggerRequests Requests
+@inject IUiText UiText
+@inject ILogger<CodeViewPane> Log
+@inject ObjectOperations Operations
+@inject RequestProblems Problems
+@inject ViewOptions ViewOptions
+@using RealtimeDebugger.Observation.Domain.Models.ObservationConfiguration
+@using RealtimeDebugger.Observation.Domain.Models.FlightRecorder
+@using RealtimeDebugger.Observation.Public.ObservationConfiguration
+@using RealtimeDebugger.Observation.Public.Notices
+
+<div class="code-view"
+     data-pane-content="Code"
+     data-file-index="@Focus.FileIndex"
+     data-inline-values-mode="@(ViewOptions.Current.CodeInlineValues ? "on" : "off")"
+     data-source-authority="@(_source is { } authority ? DataValue.Of(authority.Authority) : null)"
+     data-source-drift="@(_source is { } drift ? DataValue.Of(drift.Drift) : null)">
+    @if (_linkMiss is { } linkMiss)
+    {
+        @* A Focus Link was opened but part of it could not be (a one-time notice. Disappears when the Focus moves). Never silently pass off opening only the outer part as the whole. *@
+        <NoticeBar Kind="focusLinkUnresolved" Text="@UiText.FocusLinkMissed(linkMiss.Part)" />
+    }
+    @if (_pinRelease is { } pinRelease)
+    {
+        @* The pin was released in LIVE (a one-time notice. Disappears when the Focus moves). Never silently return to latest. *@
+        <NoticeBar Kind="pinReleased" Text="@UiText.PinReleased(pinRelease.Reason, pinRelease.TickSeq)" />
+    }
+    @if (_snapshotStateUnknown)
+    {
+        @* The state of the Build Snapshot cannot be read (the state file in the Recording is missing or broken). Say first that missing source from that time would go unnoticed. *@
+        <NoticeBar Kind="buildSnapshotStateUnknown" Text="@UiText.BuildSnapshotStateUnknown" />
+    }
+    @if (_displayGap is { } gap)
+    {
+        @* The seek target is outside the recorded range of this project (values are cleared), or the snapshot and the Map are inconsistent. Never let "no" heat / latest value look like a fact. *@
+        <NoticeBar Kind="@DataValue.Of(gap)" Text="@UiText.ProjectDisplayGap(gap)" />
+    }
+    @if (_traceUnknownRange is { } unknownRange)
+    {
+        @* Viewing inside a range whose value recordings were discarded by the memory limit. The range is told by one bar, without a mark per line (values of lines last executed in that range are empty). *@
+        <NoticeBar Kind="traceUnknownRange" Text="@UiText.TraceUnknownRange(unknownRange.FromTickSeq, unknownRange.ToTickSeq)" />
+    }
+    @if (_source is { Authority: SourceAuthority.Absent })
+    {
+        @* There is nothing to draw the file from (the Build Snapshot has no source from that time, and there is no root on the current disk either). Shows the state kind as a one-line notice bar instead of lines. *@
+        <NoticeBar Kind="buildSnapshotMissing" Text="@UiText.BuildSnapshotMissing" />
+    }
+    else if (_lines is null)
+    {
+        @* Separates the reasons for having no lines (nothing selected, file missing, unreadable, empty, location unresolved). The drift bar is needed most when the file is unreadable, so the bar comes first. *@
+        @if (_source is { } unreadSource && UiText.SourceNotice(unreadSource.Authority, unreadSource.Drift) is { } unreadNotice)
+        {
+            <NoticeBar Kind="sourceDrift" Text="@unreadNotice" />
+        }
+        <div data-source-unavailable="@(_unavailable is { } reason ? DataValue.Of(reason) : null)" data-place-waiting="@(_waiting is null ? null : "true")">
+            <EmptyState Message="@UnavailableMessage()" />
+        </div>
+    }
+    else
+    {
+        @* Notice bars (ui/problems.md「問題の表示」): Source Drift (state kind. The authority × drift breakdown is readable from data-source-authority / data-source-drift) /
+           project-scoped state kind (no key) / Notices for the focused project (configuration rejected) / local to this pane (failed requests). *@
+        @if (_source is { } source && UiText.SourceNotice(source.Authority, source.Drift) is { } sourceNotice)
+        {
+            <NoticeBar Kind="sourceDrift" Text="@sourceNotice" />
+        }
+        @if (_projectKeyMissing)
+        {
+            <NoticeBar Kind="projectKeyMissing" Text="@UiText.ObservationConfigurationProjectKeyMissing" />
+        }
+        @if (_rejections is { } rejections)
+        {
+            <NoticeBar Kind="@DataValue.Of(NoticeKind.ObservationConfigurationRejected)"
+                       Text="@UiText.NoticeText(rejections.Latest)"
+                       Others="rejections.Others"
+                       OthersText="@UiText.NoticeOthers(rejections.Others)"
+                       Title="@UiText.NoticeTooltip(rejections.All, rejections.Dropped)" />
+        }
+        @if (Problems.Of(RequestOrigin.Code) is { } problem)
+        {
+            <NoticeBar Kind="@DataValue.Of(problem)" Text="@UiText.RequestProblemText(problem)" />
+        }
+        <div class="code-lines">
+            <VirtualizedList TItem="CodeLine" Count="_lines.Count" ItemAt="_lines.LineAt" ItemSize="RowHeight.Px" @ref="_list">
+                <ItemContent Context="line">
+                    <CodeLineView Line="line"
+                                  OnSelectStatement="SelectStatement"
+                                  OnStatementMenu="OpenStatementMenu"
+                                  OnValueMenu="OpenValueMenu"
+                                  OnGutterClick="ToggleGutterAsync"
+                                  OnGutterMenu="OpenGutterMenu"
+                                  PendingGlyphs="@PendingGlyphsOf(line.Number)"
+                                  HeldTitle="HeldTitle"
+                                  WaitedTitle="WaitedTitle"
+                                  GutterTitle="GutterTitle"
+                                  GutterAddTitle="GutterAddTitle"
+                                  InlineTitle="InlineTitle"
+                                  WatchGapTitle="UiText.WatchGapTooltip"
+                                  NoWatchText="@UiText.NoWatch"
+                                  NoWatchTitle="@(CanPickWatch(_lines) ? UiText.NoWatchPickTooltip : null)"
+                                  OnNoWatchClick="OpenWatch" />
+                </ItemContent>
+            </VirtualizedList>
+        </div>
+    }
+</div>
+
+@code {
+    private RenderScheduler _render = default!;
+    private LineSource? _lines;
+    private SourceLocation? _source;
+
+    // Tokens are not split again on every re-render (the previous ones are used for the same content at the same path).
+    private SourceSyntax? _syntax;
+
+    // Why lines cannot be drawn. null means "no file is selected".
+    private SourceUnavailable? _unavailable;
+
+    // What is missing from the current display of the focused project (outside the recorded range, snapshot inconsistency).
+    private ProjectDisplayGap? _displayGap;
+
+    // In the current snapshot of the focused project, the tick range of hits whose latest value is unknown because value recordings were discarded (a seek inside a range where only Layer 2 was discarded).
+    private TickSeqRange? _traceUnknownRange;
+
+    private string InlineTitle(InlineValueGroup group) => UiText.InlineValuesTitle(group.IsNoWatch ? UiText.NoWatch : group.FullText, group.TickSeq, group.HitAt);
+
+    // The place the Focus is waiting for (there is a build, but the run has no such project). Says it is waiting, instead of lines.
+    private FocusPlaceWait? _waiting;
+
+    private string UnavailableMessage() => _waiting is { } waiting
+        ? UiText.PlaceWaiting(waiting.ProjectStableKey, waiting.FileRelativePath)
+        : _unavailable is { } reason
+            ? UiText.SourceUnavailable(reason, _source?.Path ?? string.Empty)
+            : UiText.NoFileSelected;
+    private VirtualizedList<CodeLine>? _list;
+
+    // A request to reveal the focused place. Set at the start of the pane (the Focus restored from the URL already exists) and on Focus changes "other than by own click".
+    // Kept until the line is resolved (project registration / loading of the Recording comes later).
+    private bool _revealFocus;
+    private int? _scrollToLine;
+
+    private string HeldTitle(HeldMarker held) => UiText.HeldTooltip(held);
+
+    private string WaitedTitle(WaitedMarker waited) => UiText.WaitedTooltip(waited.WaitMs, waited.At);
+
+    /// <summary>The set the gutter places into (the current set). Read right before the request.</summary>
+    private string CurrentSetId => Store.ObservationConfiguration.Snapshot.Accepted.CurrentSetId;
+
+    private string GutterTitle(CodeGutterMark mark)
+    {
+        var kind = CodeProjection.KindOfGlyph(mark.Glyph) ?? ObservationConfigurationKind.Tracepoint;
+
+        // Rejected expressions and reasons are laid out the same way as in the hover of the slots of observation set rows (the state first, what a click does on the last line).
+        List<string> lines = mark.Entries.Count == 0 ? [] : [UiText.BindingTooltip(mark.Entries)];
+        lines.AddRange(mark.Rejected.Select(result => $"{result.Expression}: {UiText.CompilationFeedbackText(result)}"));
+        lines.Add(UiText.GutterHint(kind, mark.Tone));
+        return string.Join("\n", lines);
+    }
+
+    private string GutterAddTitle(string glyph) => CodeProjection.KindOfGlyph(glyph) is { } kind ? UiText.GutterAddTooltip(kind) : string.Empty;
+    private bool _selectionFromOwnClick;
+
+    // Slots with a configuration request in progress (line × glyph). Used to suppress double clicks and to show data-pending. Not put in the store, because it is not a fact.
+    private readonly HashSet<(int Line, string Glyph)> _pending = [];
+
+    // Material for the notice bars. Rejections are projected from Notices (the store's copy); a missing key and a missing Build Snapshot are states of the project. Failed requests are RequestProblems (cleared by the next request).
+    private bool _snapshotStateUnknown;
+    private bool _projectKeyMissing;
+    private NoticeDigest? _rejections;
+
+    private IReadOnlyCollection<string>? PendingGlyphsOf(int line)
+    {
+        if (_pending.Count == 0)
+        {
+            return null;
+        }
+
+        List<string>? glyphs = null;
+        foreach (var (pendingLine, glyph) in _pending)
+        {
+            if (pendingLine == line)
+            {
+                (glyphs ??= []).Add(glyph);
+            }
+        }
+
+        return glyphs;
+    }
+
+    // The part of the Focus Link that could not be opened (only while at the Focus right after opening).
+    private FocusLinkMiss? _linkMiss;
+
+    // That the pin was released in LIVE (only while at the place where it was released, and still at latest).
+    private FocusPinRelease? _pinRelease;
+
+    protected override void OnInitialized()
+    {
+        _render = new RenderScheduler(InvokeAsync, Render, Log, DispatchExceptionAsync);
+        Store.Changed += OnStoreChanged;
+        Focus.Changed += OnFocusChanged;
+        // The values at the right of lines (view options) and failed requests. Only re-renders.
+        ViewOptions.Changed += OnViewChanged;
+        Problems.Changed += OnViewChanged;
+        _revealFocus = true;
+        Rebuild();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scrollToLine is not { } line || _list is null)
+        {
+            return;
+        }
+
+        _scrollToLine = null;
+        await _list.ScrollIntoViewAsync(line - 1);
+    }
+
+    public void Dispose()
+    {
+        _render.Stop();
+        Store.Changed -= OnStoreChanged;
+        Focus.Changed -= OnFocusChanged;
+        ViewOptions.Changed -= OnViewChanged;
+        Problems.Changed -= OnViewChanged;
+    }
+
+    private void OnViewChanged() => _render.Request();
+
+    private void Rebuild()
+    {
+        var runs = FocusRuns.Of(Store, Focus);
+        var run = Focus.RunId is { } runId ? runs.FindRun(runId) : null;
+        var project = run is not null && Focus.BuildId is { } buildId ? run.FindProject(buildId) : null;
+
+        _unavailable = null;
+        _waiting = FocusPlacePolicy.WaitingOf(run, Focus.BuildId, Focus.ProjectStableKey, Focus.FileRelativePath);
+        var place = FocusUrlPolicy.PlaceOf(Focus);
+        _linkMiss = Focus.LinkMiss is { } miss && miss.OpenedAt == place ? miss : null;
+        // Its role ends when pinned again (even at the same place, the state is no longer "released").
+        _pinRelease = Focus.PinRelease is { } release && release.ReleasedAt == place && !Focus.IsPinned ? release : null;
+        _displayGap = project?.DisplayGap;
+        _traceUnknownRange = project?.TraceUnknownRange;
+        if (run is null || project is null || Focus.FileIndex is not { } fileIndex)
+        {
+            _lines = null;
+            _source = null;
+            _snapshotStateUnknown = false;
+            _projectKeyMissing = false;
+            _rejections = null;
+            return;
+        }
+
+        // A file with neither a source authority nor a root on the current disk cannot be drawn at all (a Recording whose Build Snapshot lacks the source from that time).
+        // This is a fact itself, so the mode is not checked (in live, registration provides the root, so files missing from the snapshot are drawn from the current disk).
+        _snapshotStateUnknown = project.IsSnapshotStateUnknown;
+        _source = SourceLocationProjection.Resolve(project, fileIndex);
+        if (_source is { Authority: SourceAuthority.Absent })
+        {
+            _lines = null;
+            _projectKeyMissing = false;
+            _rejections = null;
+            return;
+        }
+
+        // The intent (configuration) side belongs to the current debugger. Never overlay it on the code from the time of a Recording (ui/problems.md「問題の表示 > Recording モードでの扱い」).
+        var showIntent = Focus.Mode == FocusMode.Live;
+        var projectStableKey = project.InstrumentationMap.ProjectStableKey;
+        _projectKeyMissing = showIntent && string.IsNullOrEmpty(projectStableKey);
+        _rejections = showIntent && !_projectKeyMissing ? NoticeProjection.ObservationConfigurationRejections(Store.Notices, Store.ObservationConfiguration.Snapshot.Revision, projectStableKey) : null;
+
+        if (_source is null)
+        {
+            // The location of the file the Map points to cannot be resolved (validated at registration, so only an inconsistency in RTD itself causes this. Reported coarsely).
+            _lines = null;
+            _unavailable = SourceUnavailable.Unlocatable;
+            return;
+        }
+
+        var read = SourceFiles.Read(_source.Path);
+        if (read.Status != SourceFileReadStatus.Read || read.Lines.Count == 0)
+        {
+            _lines = null;
+            _unavailable = read.Status switch
+            {
+                SourceFileReadStatus.NotFound => SourceUnavailable.NotFound,
+                SourceFileReadStatus.Unreadable => SourceUnavailable.Unreadable,
+                _ => SourceUnavailable.Empty,
+            };
+            return;
+        }
+
+        var sourceLines = read.Lines;
+
+        // The line range of the focused method is resolved only once here, not per line (the line projection is called for each visible line).
+        var focusedMethod = CodeProjection.FocusedMethodLines(project, fileIndex, Focus.MethodIndex, Focus.StatementId);
+
+        // The tick is read only once, first. Last hits read afterwards can be newer than it, but the intensity absorbs that by clamping.
+        _syntax = SourceSyntax.For(_source.Path, sourceLines, _syntax);
+        _lines = new LineSource(project, run.TickSeq, fileIndex, sourceLines, Focus.StatementId, ViewOptions.Current.CodeInlineValues, showIntent, focusedMethod,
+            CurrentIntent(projectStableKey), _syntax, UiText.ValuesBeforeHitValue);
+
+        if (_revealFocus)
+        {
+            _revealFocus = false;
+            _scrollToLine = Focus.StatementId is { } statementId
+                ? StartLineOfStatement(statementId)
+                : Focus.MethodIndex is not null ? StartLineOfFocusedMethod() : null;
+        }
+    }
+
+    // Index of the rows of the current set. Re-renders come every tick, but intent changes only when the configuration changes (switching the current set also advances the Revision), so it is reused while the Revision and project are the same.
+    private (long Revision, string ProjectStableKey, GutterIntent Intent)? _currentIntent;
+
+    private GutterIntent CurrentIntent(string projectStableKey)
+    {
+        var snapshot = Store.ObservationConfiguration.Snapshot;
+        if (_currentIntent is { } cached && cached.Revision == snapshot.Revision && cached.ProjectStableKey == projectStableKey)
+        {
+            return cached.Intent;
+        }
+
+        var intent = GutterIntent.Of(snapshot.Accepted, projectStableKey);
+        _currentIntent = (snapshot.Revision, projectStableKey, intent);
+        return intent;
+    }
+
+    // Comes from the observation thread. Only coalesces here, without judging. Ticks of runs outside the Focus also cause reprojection,
+    // but that costs only the visible lines. Judging would require reading the Focus (owned by the renderer) on the observation thread,
+    // and bringing cross-thread synchronization into the pane costs more.
+    private void OnStoreChanged(ObservationChange _) => _render.Request();
+
+    // Focus changes come from the renderer. A place selected by another pane (Methods / status bar etc.) is brought into the visible range.
+    private void OnFocusChanged()
+    {
+        // The line is resolved on re-render (Rebuild). For an own click, a waiting request is withdrawn too (the person is already looking at another line).
+        _revealFocus = !_selectionFromOwnClick;
+        _selectionFromOwnClick = false;
+        _render.Request();
+    }
+
+    private int? StartLineOfStatement(int statementId)
+    {
+        var statements = FocusedProject?.InstrumentationMap.StatementMappings;
+        return statements is not null && (uint)statementId < (uint)statements.Count ? statements[statementId].Span.StartLine : null;
+    }
+
+    // The first line of the method is taken from the same projection as the strip (keeps the definition in one place).
+    private int? StartLineOfFocusedMethod() =>
+        FocusedProject is { } project && Focus.FileIndex is { } fileIndex
+            ? CodeProjection.FocusedMethodLines(project, fileIndex, Focus.MethodIndex, statementId: null)?.StartLine
+            : null;
+
+    private RunProjectState? FocusedProject =>
+        Focus is { RunId: { } runId, BuildId: { } buildId } ? FocusRuns.Of(Store, Focus).FindRun(runId)?.FindProject(buildId) : null;
+
+    private void SelectStatement(IReadOnlyList<int> statementChain)
+    {
+        if (_lines is { } lines && CodeSelection.NextOnClick(statementChain, Focus.StatementId, lines.Project.StatementStarts) is { } next)
+        {
+            _selectionFromOwnClick = true;
+            Focus.SelectStatement(next);
+        }
+    }
+
+    /// <summary>Right-click on a statement: focuses the statement (shows what the menu acts on) and opens the operation menu of the statement. Not opened for a project without a key or for a Recording (intent cannot be requested).</summary>
+    private void OpenStatementMenu(CodeLineView.StatementMenu menu)
+    {
+        if (_lines is not { } lines || !lines.ShowIntent)
+        {
+            return;
+        }
+
+        var projectStableKey = lines.Project.InstrumentationMap.ProjectStableKey;
+        if (string.IsNullOrEmpty(projectStableKey))
+        {
+            return;
+        }
+
+        if (menu.StatementId != Focus.StatementId)
+        {
+            _selectionFromOwnClick = true;
+            Focus.SelectStatement(menu.StatementId);
+        }
+
+        Operations.OpenMenu(TargetOf(lines, projectStableKey, menu.StatementId), RequestOrigin.Code, menu.ClientX, menu.ClientY);
+    }
+
+    /// <summary>
+    /// Right-click on one value at the right of the line: opens the operation menu of that value (the Focus does not change. The value is the latest record of the statement). Copy is always there; adding to the expressions only when intent can be requested.
+    /// The right of the line has only expression values (the side that builds the menu checks the current set for whether it is already an expression).
+    /// </summary>
+    private void OpenValueMenu(CodeLineView.ValueMenu menu)
+    {
+        if (_lines is not { } lines)
+        {
+            return;
+        }
+
+        var projectStableKey = lines.Project.InstrumentationMap.ProjectStableKey;
+        var statement = string.IsNullOrEmpty(projectStableKey) ? null : TargetOf(lines, projectStableKey, menu.StatementId);
+        var value = menu.Value;
+        Operations.OpenMenu(
+            new ValueOperationTarget(statement, value.Expression, value.Value, ValueOrigin.WatchExpression, CanWatch: true),
+            RequestOrigin.Code, menu.ClientX, menu.ClientY);
+    }
+
+    // Whether intent can be requested (live, and the project has a key). Decides whether `no watch` is clickable.
+    private static bool CanPickWatch(LineSource? lines) =>
+        lines is { ShowIntent: true } && !string.IsNullOrEmpty(lines.Project.InstrumentationMap.ProjectStableKey);
+
+    /// <summary>Click on `no watch` at the right of the line: opens the popover for choosing expressions of that statement at the clicked point (the Focus does not change).</summary>
+    private Task OpenWatch(CodeLineView.NoWatchClick click)
+    {
+        if (!CanPickWatch(_lines) || _lines is not { } lines)
+        {
+            return Task.CompletedTask;
+        }
+
+        var target = TargetOf(lines, lines.Project.InstrumentationMap.ProjectStableKey!, click.StatementId);
+        return Operations.RunAsync(target, OperationKind.Watch, RequestOrigin.Code, click.ClientX, click.ClientY);
+    }
+
+    // Expresses a statement as an operation target. If a row pointing at the same Statement Start already exists, that row is the one to rewrite (a row applies to all of the Statement Start).
+    private StatementOperationTarget TargetOf(LineSource lines, string projectStableKey, int statementId)
+    {
+        var project = lines.Project;
+        var map = project.InstrumentationMap;
+        var statement = map.StatementMappings[statementId];
+        var rowStatement = GutterToggle.RowStatement(statementId, project.StatementStarts, CurrentIntent(projectStableKey).RowsByStatement);
+        var place = Focus.RunId is { } runId
+            ? new StatementPlace(runId, project.BuildId, lines.FileIndex, map.FileMappings[statement.FileId].FileRelativePath, statement.Span.StartLine)
+            : null;
+        return new StatementOperationTarget(projectStableKey, statementId, rowStatement, place);
+    }
+
+    private void Render()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    /// <summary>Right-click on a gutter mark (a placed value recording / wait): focuses the target statement (the same statement as for a click on the slot) and opens the operation menu of that value recording or wait.</summary>
+    private void OpenGutterMenu(CodeLineView.GutterClick click)
+    {
+        if (CodeProjection.KindOfGlyph(click.Glyph) is not { } kind || _lines is not { ShowIntent: true } lines)
+        {
+            return;
+        }
+
+        var project = lines.Project;
+        var starts = CodeProjection.StatementsStartingAt(project.InstrumentationMap, project.Index.StatementsOnLine(lines.FileIndex, click.LineNumber), click.LineNumber);
+        var projectStableKey = project.InstrumentationMap.ProjectStableKey;
+        if (GutterToggle.TargetStatement(starts, Focus.StatementId) is not { } target || string.IsNullOrEmpty(projectStableKey))
+        {
+            return;
+        }
+
+        if (target != Focus.StatementId)
+        {
+            _selectionFromOwnClick = true;
+            Focus.SelectStatement(target);
+        }
+
+        var statement = TargetOf(lines, projectStableKey, target);
+        OperationTarget operationTarget = kind == ObservationConfigurationKind.WaitPoint ? new WaitpointOperationTarget(statement) : new TracepointOperationTarget(statement);
+        Operations.OpenMenu(operationTarget, RequestOrigin.Code, click.ClientX, click.ClientY);
+    }
+
+    /// <summary>Click on a gutter mark (value recording, wait): focuses the target statement and requests a rewrite of the row of the current set (place ⇄ remove for both T and W). Acceptance returns synchronously; the display changes when the fact (store) comes back. A rejection appears in the notice bar from the Notice (the store's copy).</summary>
+    private async Task ToggleGutterAsync(CodeLineView.GutterClick click)
+    {
+        var (lineNumber, glyph) = (click.LineNumber, click.Glyph);
+        if (CodeProjection.KindOfGlyph(glyph) is not { } kind || _lines is not { } lines)
+        {
+            return;
+        }
+
+        var project = lines.Project;
+        var starts = CodeProjection.StatementsStartingAt(project.InstrumentationMap, project.Index.StatementsOnLine(lines.FileIndex, lineNumber), lineNumber);
+        if (GutterToggle.TargetStatement(starts, Focus.StatementId) is not { } target)
+        {
+            return;
+        }
+
+        if (target != Focus.StatementId)
+        {
+            _selectionFromOwnClick = true;
+            Focus.SelectStatement(target);
+        }
+
+        // A project without a key cannot be named by the configuration (the notice bar is always shown). No request is made.
+        var projectStableKey = project.InstrumentationMap.ProjectStableKey;
+        if (string.IsNullOrEmpty(projectStableKey))
+        {
+            return;
+        }
+
+        // If a row pointing at the same Statement Start already exists, rewrite that row (a row applies to all of the Statement Start)
+        var rows = CurrentIntent(projectStableKey).RowsByStatement;
+        var rowStatement = GutterToggle.RowStatement(target, project.StatementStarts, rows);
+        var setId = CurrentSetId;
+        var operationTarget = TargetOf(lines, projectStableKey, target);
+
+        // When removing a value recording that has expressions, confirm in a nearby popover before requesting (the expressions someone wrote would disappear with it).
+        if (GutterToggle.ExpressionsToConfirm(kind, rows.GetValueOrDefault(rowStatement)) is { } expressionCount)
+        {
+            await Operations.RunAsync(new TracepointOperationTarget(operationTarget), OperationKind.RemoveTracepoint, RequestOrigin.Code, click.ClientX, click.ClientY);
+            return;
+        }
+
+        var key = (lineNumber, glyph);
+        if (!_pending.Add(key))
+        {
+            return;
+        }
+
+        Problems.Clear(RequestOrigin.Code);
+        try
+        {
+            // Requests a rewrite that decides the next row from the current row. The notice bar of the Notice has the reason for a rejection.
+            // After placing a wait, show the length popover (after removing there is nothing to ask). Placed or removed is read from the result of the rewrite the core applied to the current row (applied inside the gate, done before the response).
+            var edit = GutterToggle.Edit(kind, projectStableKey, rowStatement);
+            ObservationSetRow? after = null;
+            await Requests.UpdateObservationSetRowAsync(setId, projectStableKey, rowStatement, row => after = edit(row));
+            if (kind == ObservationConfigurationKind.WaitPoint && after is { Wait: not null })
+            {
+                await Operations.RunAsync(new WaitpointOperationTarget(operationTarget), OperationKind.WaitLength, RequestOrigin.Code, click.ClientX, click.ClientY);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Gutter toggle failed: Kind={Kind}, StatementId={StatementId}", kind, target);
+            Problems.Report(RequestOrigin.Code, RequestProblem.RequestFailed);
+        }
+        finally
+        {
+            _pending.Remove(key);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Source of the lines. Captures the tick and the Focus at their values of this moment, and projects only the requested lines.</summary>
+    private sealed record LineSource(
+        RunProjectState Project,
+        ulong TickSeq,
+        int FileIndex,
+        IReadOnlyList<string> SourceLines,
+        int? SelectedStatementId,
+        bool InlineValues,
+        bool ShowIntent,
+        MethodLineRange? FocusedMethod,
+        GutterIntent Intent,
+        SourceSyntax Syntax,
+        string NotRecordedValue)
+    {
+        public int Count => SourceLines.Count;
+
+        public CodeLine LineAt(int index) =>
+            CodeProjection.BuildLine(Project, TickSeq, FileIndex, SourceLines, index + 1, SelectedStatementId, InlineValues, ShowIntent, FocusedMethod, Intent, Syntax, NotRecordedValue);
+    }
+}

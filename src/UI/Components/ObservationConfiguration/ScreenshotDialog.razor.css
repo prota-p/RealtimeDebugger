@@ -1,0 +1,150 @@
+/* Content of the dialog for choosing the target of a `Screenshot`. ModalFrame owns the frame (backdrop and card). The row form matches the `▾` list (.configuration-set-choice). */
+
+/* Widens the width limit of the frame (the ModalFrame default is the width of a confirmation dialog. Window titles are long). */
+.screenshot-dialog-frame {
+    display: contents;
+    --modal-card-max-width: min(920px, 94vw);
+}
+
+.screenshot-dialog {
+    --text-input-flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(880px, calc(94vw - 2 * var(--space-3)));
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.screenshot-dialog-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.screenshot-dialog-kinds,
+.screenshot-dialog-windows {
+    display: flex;
+    flex-direction: column;
+}
+
+/* The window list does not grow too long (scrolls inside when there are many). */
+.screenshot-dialog-windows {
+    max-height: min(320px, 50vh);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+}
+
+.screenshot-dialog-kind,
+.screenshot-dialog-window-choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--row-height);
+    padding: 0 var(--space-2);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.screenshot-dialog-kind:hover,
+.screenshot-dialog-window-choice:hover {
+    background-color: var(--bg-hover);
+}
+
+.screenshot-dialog-kind[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+.screenshot-dialog-kind-name {
+    width: 8ch;
+    flex: none;
+}
+
+.screenshot-dialog-window {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.screenshot-dialog-current {
+    width: 1em;
+    flex: none;
+    color: var(--tracepoint);
+}
+
+.screenshot-dialog-window-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.screenshot-dialog-kind-description,
+.screenshot-dialog-window-process,
+.screenshot-dialog-process {
+    color: var(--fg-muted);
+    white-space: nowrap;
+}
+
+.screenshot-dialog-window-process {
+    margin-left: auto;
+    padding-left: var(--space-2);
+}
+
+/* The choosing side (kind and window) and the preview are side by side. */
+.screenshot-dialog-body {
+    display: flex;
+    gap: var(--space-3);
+    min-height: 0;
+}
+
+.screenshot-dialog-choices {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.screenshot-dialog-window-choice[data-selected="true"] {
+    background-color: var(--selection);
+}
+
+/* The preview frame has a fixed size, and the picture fits inside keeping its aspect ratio (the dialog does not jump when the candidate changes). */
+.screenshot-dialog-preview {
+    display: flex;
+    flex: 0 0 320px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    height: 240px;
+    padding: var(--space-2);
+    border: 1px solid var(--border);
+    background-color: var(--bg-group);
+}
+
+.screenshot-dialog-preview-image {
+    max-width: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
+    object-fit: contain;
+}
+
+.screenshot-dialog-preview-text {
+    color: var(--fg-muted);
+    text-align: center;
+    white-space: normal;
+}
+
+.screenshot-dialog-preview-title {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--fg-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.screenshot-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+}

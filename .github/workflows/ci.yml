@@ -1,0 +1,100 @@
+# Build and all tests. Runs the same entry point as locally (dotnet dev.cs test)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Do not let other people's code that runs in the job (build-time processing of dependencies, actions) rewrite the repository
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Check every push to main. For a pull request, stop the old run when a new push arrives
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux and macOS will be added in B169 (the entry point excludes Platforms.Windows on anything other than Windows)
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      # Pin external actions by commit SHA (tags can be moved)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          # Install into a clean folder instead of on top of the image's dotnet (the SDK and workloads installed by Visual Studio).
+          # On top of it, the version of the WebAssembly pack that the SDK adds implicitly (decided by the workload manifest) would come from the image's old manifest,
+          # which is inconsistent with the development PC, and the restore of BlazorWasmSample stops with NU1004
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          # Pin the versions. The versions of the packages that the SDK adds implicitly (AspNetCore Assets, ILLink) are decided by the SDK,
+          # and if they are inconsistent with packages.lock.json, the restore stops with NU1004. When upgrading, upgrade the development SDK, the lock, and this together.
+          # The build uses SDK 11 (selected by global.json). The product and the tests are net10.0, so install the .NET 10 runtime along with SDK 10
+          dotnet-version: |
+            10.0.404
+            11.0.101
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Build and test
+        run: dotnet dev.cs test
+
+      # Check the licenses of dependencies (NoticeForge; configured in noticeforge.json). Runs even if the tests fail
+      - name: Restore tools
+        if: ${{ !cancelled() }}
+        run: dotnet tool restore
+
+      # Original license texts that NoticeForge fetched from GitHub (immutable per commit, so they are not fetched again if the dependencies are the same)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: ${{ runner.temp }}/noticeforge-cache
+          key: noticeforge-${{ runner.os }}-${{ hashFiles('**/packages.lock.json', 'noticeforge.json') }}
+          restore-keys: noticeforge-${{ runner.os }}-
+
+      - name: License check
+        if: ${{ !cancelled() }}
+        run: dotnet tool run noticeforge check -c noticeforge.json --cache "${{ runner.temp }}/noticeforge-cache"
+        env:
+          # Only raises the GitHub API limit (a read-only token)
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Build and keep the 2 packages used in external projects (instrumentation, the debugger tool) through the same entry point as locally. Only when the tests passed
+      - name: Pack
+        run: dotnet dev.cs pack
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.os }}
+          path: artifacts/pack/packages/
+          retention-days: 7
+
+      # The pack, build and install logs of the package checks (InstrumentationPackageE2ETests, ToolPackageE2ETests) are in artifacts/package-smoke/
+      # Kept when red, and when there was a test that passed on a rerun (flaky.tsv; to read the log of the first, failed run)
+      - name: Upload test logs
+        if: ${{ failure() || hashFiles('artifacts/test-logs/flaky.tsv') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-logs-${{ matrix.os }}
+          path: |
+            artifacts/test-logs/
+            artifacts/package-smoke/*.log
+          retention-days: 14

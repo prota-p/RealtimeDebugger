@@ -1,0 +1,276 @@
+@* One line of code. The line draws the strip at its left edge (the highest intensity in the line), and each segment draws the intensity and selection of its own statement. held / waited are marks of facts independent of Age. The range of the focused method is shown by a rail at the gutter boundary (the left edge is used by heat). Meaning goes in data-*, appearance in class. *@
+
+<div class="code-line"
+     data-frame-host
+     data-line="@Line.Number"
+     data-intensity="@Line.Intensity"
+     data-held="@(Line.IsHeld ? "true" : null)"
+     data-held-kind="@(Line.HeldKind is { } lineHeldKind ? DataValue.Of(lineHeldKind) : null)"
+     data-waited="@(Line.IsWaited ? "true" : null)"
+     data-method-selected="@(Line.MethodMark == CodeMethodMark.None ? null : DataValue.Of(Line.MethodMark))"
+     style="@HeatStyle.EdgeFor(Line.Intensity)">
+    <span class="code-line-number">@Line.Number</span>
+    <span class="code-gutter">
+        @if (Line.HasStatementStart)
+        {
+            @* A line where a statement starts always has 2 slots, value recording and wait (the same slot part as the rows of the observation set. Click = place ⇄ remove, right-click on a mark = the menu of that target).
+               A slot without a mark has data-binding="none". In a mark, shape = kind and fill = state (ObservationMark). The slot name (T / W in data-gutter) is a code for the kind and is not drawn as text.
+               The strength of the mark (data-tone): own for a row of the current set, off when value recording is switched off. *@
+            @* The line number is captured in the handler with its value at render time. Parts are reused by position, so if Line were read at click time,
+               a click arriving after a reorder would act on the line swapped in (the neighboring line) (the browser sends the click with the handler of the old DOM). *@
+            var lineNumber = Line.Number;
+            @foreach (var glyph in CodeProjection.GutterGlyphOrder)
+            {
+                var mark = MarkOf(glyph);
+                <ObservationFrame Kind="MarkKindOf(glyph, mark)"
+                                  State="MarkStateOf(glyph, mark)"
+                                  IsPlaced="mark is not null"
+                                  IsPending="PendingGlyphs?.Contains(glyph) == true"
+                                  Title="@(mark is null ? GutterAddTitle?.Invoke(glyph) : GutterTitle?.Invoke(mark))"
+                                  data-gutter="@glyph"
+                                  data-binding="@(mark?.State is { } state ? DataValue.Of(state) : "none")"
+                                  data-tone="@(mark is null ? null : DataValue.Of(mark.Tone))"
+                                  data-rejected-expressions="@(mark is { Rejected.Count: > 0 } ? mark.Rejected.Count : null)"
+                                  OnClick="args => OnGutterClick.InvokeAsync(new GutterClick(lineNumber, glyph, args.ClientX, args.ClientY))"
+                                  OnMenu="args => OnGutterMenu.InvokeAsync(new GutterClick(lineNumber, glyph, args.ClientX, args.ClientY))" />
+            }
+        }
+    </span>
+    <span class="code-line-text">
+        @foreach (var segment in Line.Segments)
+        {
+            @if (segment.StatementId is { } statementId)
+            {
+                <span class="code-segment"
+                      data-stmt-id="@statementId"
+                      data-op-target="statement"
+                      @oncontextmenu="args => OnStatementMenu.InvokeAsync(new StatementMenu(statementId, args.ClientX, args.ClientY))"
+                      data-intensity="@segment.Intensity"
+                      data-selected="@(segment.IsSelected ? "true" : "false")"
+                      data-held="@(segment.Held is null ? null : "true")"
+                      data-held-kind="@(segment.Held?.Threads.Kind is { } segmentHeldKind ? DataValue.Of(segmentHeldKind) : null)"
+                      data-waited="@(segment.Waited is null ? null : "true")"
+                      data-waited-ms="@segment.Waited?.WaitMs"
+                      data-waited-intensity="@segment.Waited?.Intensity"
+                      title="@SegmentTitle(segment)"
+                      style="@StyleOf(segment)"
+                      @onclick="() => OnSelectStatement.InvokeAsync(segment.StatementChain)">@foreach (var token in segment.Tokens)
+                    {<span class="code-token code-token-@token.Kind.ToString().ToLowerInvariant()">@token.Text</span>}</span>
+            }
+            else
+            {
+                <span class="code-segment">@foreach (var token in segment.Tokens)
+                    {<span class="code-token code-token-@token.Kind.ToString().ToLowerInvariant()">@token.Text</span>}</span>
+            }
+        }
+    </span>
+    @* The held mark is the total for the statements that start on this line, and is placed outside the statement segments (which have the selection outline) (so both stay readable even when it overlaps the outline). *@
+    @if (Line.StartingHeld is { } startingHeld)
+    {
+        <span class="code-line-held"><HeldMark Count="startingHeld.Threads" title="@HeldTitle?.Invoke(startingHeld)" /></span>
+    }
+    @if (Line.InlineValues.Count > 0)
+    {
+        <span class="code-inline-values">
+            @for (var g = 0; g < Line.InlineValues.Count; g++)
+            {
+                var group = Line.InlineValues[g];
+                var groupTitle = InlineTitle?.Invoke(group) ?? group.FullText;
+                @if (g > 0)
+                {
+                    <span class="inline-sep">│</span>
+                }
+                @* A group per statement. Expression values get one expression mark at the head of the group (not clickable). When cut by the budget, one `…` at the end. A hit that passed but has no expressions shows only `no watch`, without the mark. *@
+                <span class="inline-group" data-inline-stmt-id="@group.StatementId" data-inline-truncated="@(group.IsTruncated ? "true" : null)" data-inline-tick="@group.TickSeq" title="@groupTitle">
+                    @if (group.IsNoWatch && NoWatchTitle is { } noWatchTitle)
+                    {
+                        @* A click opens the popover for choosing expressions of that statement, near the clicked point. *@
+                        var noWatchStatementId = group.StatementId;
+                        <span class="inline-no-watch inline-no-watch-pickable" data-no-watch title="@noWatchTitle"
+                              @onclick="args => OnNoWatchClick.InvokeAsync(new NoWatchClick(noWatchStatementId, args.ClientX, args.ClientY))">@NoWatchText</span>
+                    }
+                    else if (group.IsNoWatch)
+                    {
+                        <span class="inline-no-watch" data-no-watch>@NoWatchText</span>
+                    }
+                    else
+                    {
+                        <ObservationMark Kind="ObservationMarkKind.Expression" />
+                    }
+                    @for (var v = 0; v < group.Values.Count; v++)
+                    {
+                        var value = group.Values[v];
+                        @if (v > 0)
+                        {
+                            <span class="value-sep">,</span>
+                        }
+                        @* Each single value is a value target (right-click opens the menu of the value). The group mark, `…` and separators are not targets. The statement and value are captured as they were when drawn.
+                           A value that differs from the current set has the reason in its own hover, after the text of the group (because the title of a value hides the title of the group). *@
+                        var valueStatementId = group.StatementId;
+                        <span class="inline-value"
+                              data-origin="@DataValue.Of(ValueOrigin.WatchExpression)"
+                              data-watch-gap="@(value.Gap is { } gap ? DataValue.Of(gap) : null)"
+                              title="@(value.Gap is { } titledGap && WatchGapTitle is not null ? groupTitle + "\n" + WatchGapTitle(titledGap) : null)"
+                              data-op-target="value"
+                              @oncontextmenu="args => OnValueMenu.InvokeAsync(new ValueMenu(valueStatementId, value, args.ClientX, args.ClientY))"><span class="value-name">@value.Name</span><span class="value-eq">=</span><span class="value-text">@value.Summary</span></span>
+                    }
+                    @if (group.IsTruncated)
+                    {
+                        <span class="inline-more">…</span>
+                    }
+                </span>
+            }
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CodeLine Line { get; set; } = default!;
+
+    /// <summary>Click on a statement segment. The argument is the statement chain at that position (from innermost outward). The pane decides which one to select.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<int>> OnSelectStatement { get; set; }
+
+    /// <summary>Right-click on a statement (the operation menu of that statement, at the clicked point).</summary>
+    public readonly record struct StatementMenu(int StatementId, double ClientX, double ClientY);
+
+    /// <summary>Right-click on a statement. The JS side suppresses the browser's menu by looking at the target mark (data-op-target).</summary>
+    [Parameter]
+    public EventCallback<StatementMenu> OnStatementMenu { get; set; }
+
+    /// <summary>Right-click on one value at the right of the line (the operation menu of that value, at the clicked point).</summary>
+    public readonly record struct ValueMenu(int StatementId, InlineValue Value, double ClientX, double ClientY);
+
+    [Parameter]
+    public EventCallback<ValueMenu> OnValueMenu { get; set; }
+
+    /// <summary>Click on a gutter slot (T / W). The argument is the line number and glyph at render time. The pane decides the target statement and whether to add / remove.</summary>
+    [Parameter]
+    public EventCallback<GutterClick> OnGutterClick { get; set; }
+
+    /// <summary>Right-click on a gutter mark (a placed value recording / wait). The argument is the same as for a click. Never raised for an empty slot, because it is not a target.</summary>
+    [Parameter]
+    public EventCallback<GutterClick> OnGutterMenu { get; set; }
+
+    /// <summary>Click / right-click on a gutter slot. <paramref name="LineNumber"/> is the line when the slot was drawn (not the line at click time).</summary>
+    /// <param name="ClientX">The clicked point (window coordinates. The position for showing the popover for the length of W).</param>
+    public readonly record struct GutterClick(int LineNumber, string Glyph, double ClientX = 0, double ClientY = 0);
+
+    /// <summary>Glyphs on this line with a request in progress (local state of the pane. Not in the projection, because it is not a fact).</summary>
+    [Parameter]
+    public IReadOnlyCollection<string>? PendingGlyphs { get; set; }
+
+    /// <summary>Hover text of held segments and the held mark (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<HeldMarker, string>? HeldTitle { get; set; }
+
+    /// <summary>Hover text of waited segments (prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<WaitedMarker, string>? WaitedTitle { get; set; }
+
+    /// <summary>Hover text of a gutter glyph (the breakdown of entries).</summary>
+    [Parameter]
+    public Func<CodeGutterMark, string>? GutterTitle { get; set; }
+
+    /// <summary>Hover text of a slot without a mark (what a click does).</summary>
+    [Parameter]
+    public Func<string, string>? GutterAddTitle { get; set; }
+
+    /// <summary>Hover text of the inline values (all the values, and the tick they were recorded at. Prose, so the pane passes it from IUiText).</summary>
+    [Parameter]
+    public Func<InlineValueGroup, string>? InlineTitle { get; set; }
+
+    [Parameter]
+    public Func<WatchGap, string>? WatchGapTitle { get; set; }
+
+    /// <summary>Text for a hit that passed but has no expressions (the same text as the hit rows of the Trace Log).</summary>
+    [Parameter]
+    public string NoWatchText { get; set; } = string.Empty;
+
+    /// <summary>Hover text when `no watch` is clickable. null means not clickable (intent cannot be requested: Recording, a project without a key).</summary>
+    [Parameter]
+    public string? NoWatchTitle { get; set; }
+
+    /// <summary>Click on `no watch` (the popover for choosing expressions of that statement, at the clicked point).</summary>
+    public readonly record struct NoWatchClick(int StatementId, double ClientX, double ClientY);
+
+    /// <summary>Click on `no watch`. Never raised when <see cref="NoWatchTitle"/> is null.</summary>
+    [Parameter]
+    public EventCallback<NoWatchClick> OnNoWatchClick { get; set; }
+
+    private CodeLine? _rendered;
+    private IReadOnlyCollection<string>? _renderedPending;
+    private string? _renderedNoWatchTitle;
+    private bool _changed = true;
+
+    // held and waited can both be set on the same statement (the record of a finite Wait remains while held infinitely). If both exist, show them in 2 lines.
+    private string? SegmentTitle(CodeSegment segment)
+    {
+        var held = segment.Held is { } heldMarker ? HeldTitle?.Invoke(heldMarker) : null;
+        var waited = segment.Waited is { } waitedMarker ? WaitedTitle?.Invoke(waitedMarker) : null;
+
+        return string.IsNullOrEmpty(held) ? waited
+            : string.IsNullOrEmpty(waited) ? held
+            : held + "\n" + waited;
+    }
+
+    // Puts heat (background) and waited (underline strength) into one style. The intensity of waited is shown by how much of one color token is mixed in (no extra token per level).
+    private static string? StyleOf(CodeSegment segment)
+    {
+        var heat = HeatStyle.For(segment.Intensity);
+        var waited = segment.Waited is { } marker
+            ? $"--waited-strength: {marker.Intensity * (100 / HeatIntensity.Levels)}%;"
+            : null;
+
+        return heat is null ? waited : waited is null ? heat : heat + waited;
+    }
+
+    // The wait slot chooses its shape by the placed length (an empty slot shows the finite shape, which is what a click places).
+    private static ObservationMarkKind MarkKindOf(string glyph, CodeGutterMark? mark) => glyph == "W" ? ObservationMark.WaitKindOf(mark?.Wait) : ObservationMarkKind.Trace;
+
+    // A slot without a mark faintly shows the off shape (hollow for value recording) as a hint that something can be placed there
+    private static ObservationMarkState MarkStateOf(string glyph, CodeGutterMark? mark) => mark switch
+    {
+        null => glyph == "W" ? ObservationMarkState.On : ObservationMarkState.Off,
+        { State: RealtimeDebugger.Observation.Public.ObservationConfiguration.ObservationConfigurationEntryBindingStatus.Unbound or RealtimeDebugger.Observation.Public.ObservationConfiguration.ObservationConfigurationEntryBindingStatus.Invalid } => ObservationMarkState.Problem,
+        { Rejected.Count: > 0 } => ObservationMarkState.Problem,
+        { Tone: GutterTone.Off } => ObservationMarkState.Off,
+        _ => ObservationMarkState.On,
+    };
+
+    private CodeGutterMark? MarkOf(string glyph)
+    {
+        foreach (var mark in Line.Gutter)
+        {
+            if (mark.Glyph == glyph)
+            {
+                return mark;
+            }
+        }
+
+        return null;
+    }
+
+    // The parent (pane) re-renders every tick, but if the inputs of this line are equal by value, no DOM diff is taken.
+    // Blazor treats record-type parameters as "may have changed" and re-renders the child, so it is stopped here.
+    protected override void OnParametersSet()
+    {
+        _changed = !Line.Equals(_rendered) || !SameGlyphs(PendingGlyphs, _renderedPending) || NoWatchTitle != _renderedNoWatchTitle;
+        _rendered = Line;
+        _renderedPending = PendingGlyphs;
+        _renderedNoWatchTitle = NoWatchTitle;
+    }
+
+    protected override bool ShouldRender() => _changed;
+
+    private static bool SameGlyphs(IReadOnlyCollection<string>? a, IReadOnlyCollection<string>? b)
+    {
+        if ((a?.Count ?? 0) == 0 && (b?.Count ?? 0) == 0)
+        {
+            return true;
+        }
+
+        return a is not null && b is not null && a.Count == b.Count && a.All(b.Contains);
+    }
+}

@@ -1,0 +1,315 @@
+{
+  "runId": "aaaaaaaa-1111-4222-8333-444444444444",
+  "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+  "projectStableKey": "src/Shop.Core",
+  "requestedTickSeq": 12,
+  "retainedFromTickSeq": 11,
+  "latestObservedTickSeq": 12,
+  "isBeforeRetainedWindow": false,
+  "isTailPending": false,
+  "snapshot": {
+    "tickSeq": 12,
+    "traceUnknownRange": {
+      "fromTickSeq": 12,
+      "toTickSeq": 12
+    },
+    "statements": [
+      {
+        "statementId": 0,
+        "lastHitTickSeq": 11,
+        "latestTraceStatus": "recorded",
+        "latestTrace": {
+          "tickSeq": 11,
+          "hit": {
+            "locals": [
+              {
+                "name": "order",
+                "typeName": "Shop.Order",
+                "summary": "Order #42",
+                "kind": "object",
+                "children": [
+                  {
+                    "name": "Sku",
+                    "typeName": "System.String",
+                    "summary": "A-1",
+                    "kind": "string",
+                    "children": [],
+                    "evaluationStatus": "ok"
+                  },
+                  {
+                    "name": "_lines",
+                    "typeName": "System.Int32",
+                    "summary": "3",
+                    "kind": "primitive",
+                    "children": [],
+                    "evaluationStatus": "ok",
+                    "isNonPublic": true
+                  },
+                  {
+                    "name": "Lines[9]",
+                    "typeName": "",
+                    "summary": "\u003Cindex out of range\u003E",
+                    "kind": "unspecified",
+                    "children": [],
+                    "evaluationStatus": "indexOutOfRange"
+                  }
+                ],
+                "evaluationStatus": "ok"
+              }
+            ],
+            "watchExpressions": [
+              {
+                "name": "order.Total",
+                "typeName": "System.Decimal",
+                "summary": "9.5",
+                "kind": "primitive",
+                "children": [],
+                "evaluationStatus": "ok"
+              }
+            ],
+            "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+            "statementId": 0,
+            "threadId": 7,
+            "at": "2026-09-28T12:00:01.2345678+09:00",
+            "executionNodeId": 0,
+            "seq": 0
+          }
+        }
+      },
+      {
+        "statementId": 1,
+        "lastHitTickSeq": 12,
+        "latestTraceStatus": "unknown",
+        "latestTrace": null
+      },
+      {
+        "statementId": 2,
+        "lastHitTickSeq": 0,
+        "latestTraceStatus": "notExecuted",
+        "latestTrace": null
+      }
+    ],
+    "held": [
+      {
+        "statementId": 2,
+        "threads": [
+          {
+            "threadId": 8,
+            "executionNodeId": 3,
+            "since": "2026-09-28T12:00:01.2345678+09:00",
+            "limitMs": null,
+            "startSeq": 22
+          },
+          {
+            "threadId": 10,
+            "executionNodeId": 0,
+            "since": "2026-09-28T12:00:01.2345678+09:00",
+            "limitMs": 250,
+            "startSeq": 24
+          }
+        ],
+        "since": "2026-09-28T12:00:01.2345678+09:00"
+      }
+    ],
+    "waited": [
+      {
+        "statementId": 1,
+        "tickSeq": 12,
+        "threadId": 7,
+        "waitMs": 250,
+        "at": "2026-09-28T12:00:01.2345678+09:00"
+      }
+    ],
+    "currentSet": {
+      "setId": "checkout",
+      "name": "Checkout"
+    },
+    "activity": {
+      "tickSeq": 12,
+      "tickAt": "2026-09-28T12:00:01.2465678+09:00",
+      "executedBitWords": [
+        6
+      ]
+    },
+    "trace": {
+      "tickSeq": 12,
+      "tickAt": "2026-09-28T12:00:01.2345678+09:00",
+      "events": [
+        {
+          "kind": "hit",
+          "locals": [
+            {
+              "name": "order",
+              "typeName": "Shop.Order",
+              "summary": "Order #42",
+              "kind": "object",
+              "children": [
+                {
+                  "name": "Sku",
+                  "typeName": "System.String",
+                  "summary": "A-1",
+                  "kind": "string",
+                  "children": [],
+                  "evaluationStatus": "ok"
+                },
+                {
+                  "name": "_lines",
+                  "typeName": "System.Int32",
+                  "summary": "3",
+                  "kind": "primitive",
+                  "children": [],
+                  "evaluationStatus": "ok",
+                  "isNonPublic": true
+                },
+                {
+                  "name": "Lines[9]",
+                  "typeName": "",
+                  "summary": "\u003Cindex out of range\u003E",
+                  "kind": "unspecified",
+                  "children": [],
+                  "evaluationStatus": "indexOutOfRange"
+                }
+              ],
+              "evaluationStatus": "ok"
+            }
+          ],
+          "watchExpressions": [
+            {
+              "name": "order.Total",
+              "typeName": "System.Decimal",
+              "summary": "9.5",
+              "kind": "primitive",
+              "children": [],
+              "evaluationStatus": "ok"
+            }
+          ],
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "statementId": 0,
+          "threadId": 7,
+          "at": "2026-09-28T12:00:01.2345678+09:00",
+          "executionNodeId": 6,
+          "seq": 21
+        },
+        {
+          "kind": "waitStart",
+          "limitMs": null,
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "statementId": 2,
+          "threadId": 8,
+          "at": "2026-09-28T12:00:01.2345678+09:00",
+          "executionNodeId": 3,
+          "seq": 22
+        },
+        {
+          "kind": "waitEnd",
+          "reason": "disconnect",
+          "waitedMs": 40,
+          "limitMs": 500,
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "statementId": 2,
+          "threadId": 9,
+          "at": "2026-09-28T12:00:01.2345678+09:00",
+          "executionNodeId": 0,
+          "seq": 23
+        },
+        {
+          "kind": "waitStart",
+          "limitMs": 250,
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "statementId": 2,
+          "threadId": 10,
+          "at": "2026-09-28T12:00:01.2345678+09:00",
+          "executionNodeId": 0,
+          "seq": 24
+        },
+        {
+          "kind": "hit",
+          "locals": [],
+          "watchExpressions": [
+            {
+              "name": "order.Total",
+              "typeName": "System.Decimal",
+              "summary": "9.5",
+              "kind": "primitive",
+              "children": [],
+              "evaluationStatus": "ok"
+            }
+          ],
+          "localsNotRecorded": true,
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "statementId": 4,
+          "threadId": 7,
+          "at": "2026-09-28T12:00:01.2345678+09:00",
+          "executionNodeId": 0,
+          "seq": 25
+        }
+      ],
+      "losses": [
+        {
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "origin": "source",
+          "kind": "traceEvent",
+          "reason": "sourceReported",
+          "fromTickSeq": 11,
+          "toTickSeq": 12,
+          "count": 4,
+          "firstSeq": 26
+        },
+        {
+          "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+          "origin": "source",
+          "kind": "internal",
+          "reason": "sourceReported",
+          "fromTickSeq": 12,
+          "toTickSeq": 12,
+          "count": 1,
+          "firstSeq": null
+        }
+      ],
+      "held": [
+        {
+          "statementId": 2,
+          "threads": [
+            {
+              "threadId": 8,
+              "executionNodeId": 3,
+              "since": "2026-09-28T12:00:01.2345678+09:00",
+              "limitMs": null,
+              "startSeq": 22
+            },
+            {
+              "threadId": 10,
+              "executionNodeId": 0,
+              "since": "2026-09-28T12:00:01.2345678+09:00",
+              "limitMs": 250,
+              "startSeq": 24
+            }
+          ],
+          "since": "2026-09-28T12:00:01.2345678+09:00"
+        }
+      ],
+      "currentSet": {
+        "setId": "checkout",
+        "name": "Checkout"
+      }
+    },
+    "executionNodes": [
+      {
+        "buildId": "b2b2b2b2-0000-4000-8000-00000000000b",
+        "nodeId": 5,
+        "parentNodeId": 0,
+        "entryStatementId": 2,
+        "threadId": 7,
+        "iteration": 0
+      },
+      {
+        "buildId": "b1b1b1b1-0000-4000-8000-00000000000a",
+        "nodeId": 6,
+        "parentNodeId": 5,
+        "entryStatementId": 0,
+        "threadId": 7,
+        "iteration": 0
+      }
+    ]
+  }
+}

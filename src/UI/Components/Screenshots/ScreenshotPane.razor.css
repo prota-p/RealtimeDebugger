@@ -1,0 +1,26 @@
+/* Content of `Screen`: one screen image, and the caption with its tick and real time. The shared part (EmptyState) owns the appearance of the empty state.
+   The image only shrinks to fit the container and is never enlarged (width / height are not declared, so it never exceeds full size). */
+
+.screenshot-pane {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+.screenshot-caption {
+    padding: var(--space-1) var(--space-2);
+    color: var(--fg-muted);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+}
+
+.screenshot-image {
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+    align-self: flex-start;
+    object-fit: contain;
+    object-position: left top;
+}

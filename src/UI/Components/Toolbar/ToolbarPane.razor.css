@@ -1,0 +1,310 @@
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    /* The top leaves room for the group names on the top border of the frames. */
+    padding: 9px var(--space-3) var(--space-1);
+    font-family: var(--font-ui);
+    font-size: var(--ui-font-size);
+    white-space: nowrap;
+    /* When narrow, shrinks in the decided order without wrapping (@container below). The pane decides the width, and the content does not change it. */
+    container-type: inline-size;
+}
+
+/* Group: enclosed in a frame, with the name on the top border (so that the name and the operations inside do not look like one row).
+   The name takes no width, so it is not hidden even when narrow. */
+.toolbar-group {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: 5px var(--space-2) var(--space-1);
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+}
+
+.toolbar-group-name {
+    position: absolute;
+    top: -7px;
+    left: 7px;
+    padding: 0 var(--space-1);
+    background-color: var(--bg);
+    color: var(--fg);
+    font-size: 10px;
+    line-height: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* The text of Freeze changes to Saving…. Reserves the width of the longer text so that the items on the right do not move each time. */
+.toolbar ::deep [data-toolbar-action="freeze"] {
+    min-width: 8ch;
+}
+
+/* Recordings saved since the list was last opened here. A count, so it stays when the text of the segment is hidden for width. */
+.toolbar-mode-new {
+    display: inline-flex;
+    margin-left: var(--space-1);
+}
+
+.toolbar-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* The mark of LIVE has the "alive" color (the Recording segment is filled in amber when chosen). */
+.toolbar-mode-live .toolbar-mode-glyph {
+    color: var(--live);
+}
+
+/* The position in time. Latest is subdued, and pinned has a filled background so that "time is stopped" is not overlooked. */
+.toolbar-time {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+    height: calc(var(--row-height) - 2px);
+    padding: 0 var(--space-2);
+    border-radius: 3px;
+    color: var(--fg-muted);
+}
+
+/* Text that changes every frame (distance, remaining window). Digit glyphs differ by less than 1 px even when tabular, and left as is the width would jitter every second
+   and move the buttons on the right, so a width that fits the usual digits (999.9 s, 9:59) is reserved. */
+.toolbar-time-behind,
+.toolbar-time-window {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+}
+
+.toolbar-time-behind {
+    min-width: 11ch;
+}
+
+.toolbar-time[data-time-position="pinned"] {
+    background-color: var(--accent);
+    color: var(--fg);
+    font-weight: 600;
+}
+
+.toolbar-time-window {
+    min-width: 14ch;
+    font-weight: 400;
+}
+
+/* Little of the window remains: told not only by color but also by an outline. */
+.toolbar-time[data-window-low="true"] {
+    background-color: var(--warning);
+    color: var(--bg);
+    outline: 1px solid var(--fg);
+}
+
+.toolbar-spacer {
+    flex: 1 1 auto;
+}
+
+/* The form differs by kind: state = text (no border), operation = bordered button, navigation = form of a search box, switch = joined segments, rare operations = menu. */
+
+/* The entry to quick jump. A button that opens a dialog on click, but in the form of a search box so that it is clear that this is "where to search by name". */
+.toolbar-goto {
+    display: flex;
+    flex: 0 1 360px;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 120px;
+    height: calc(var(--row-height) - 2px);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background-color: var(--bg-input);
+    color: var(--fg-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.toolbar-goto:hover {
+    border-color: var(--border-strong);
+    color: var(--fg);
+}
+
+.toolbar-goto-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+}
+
+.toolbar-goto-key {
+    flex: 0 0 auto;
+    color: var(--fg-muted);
+}
+
+/* Menu of rarely used operations. The backdrop is transparent, and a click outside closes it (below the layer of dialog backdrops). */
+.toolbar-menu {
+    display: flex;
+    flex: 0 0 auto;
+}
+
+.toolbar-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+}
+
+/* The toolbar is inside the pane frame (overflow: auto), so absolute positioning that sticks out below is cut.
+   The toolbar is at the very top of the window, so this is placed at the top right relative to the window (allowing for the toolbar height without measuring). */
+.toolbar-menu-list {
+    position: fixed;
+    top: calc(2 * var(--row-height));
+    right: var(--space-2);
+    z-index: 91;
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    padding: var(--space-1) 0;
+    border: 1px solid var(--border-elevated);
+    border-radius: 4px;
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-elevated);
+}
+
+.toolbar-menu-separator {
+    height: 1px;
+    margin: var(--space-1) 0;
+    background-color: var(--border);
+}
+
+/* The list of Recordings has wide row columns, so the card width of the dialog is widened by an inherited variable. Creates no box. */
+.toolbar-recordings {
+    display: contents;
+    --modal-card-max-width: min(880px, 90vw);
+}
+
+.toolbar-recordings-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.toolbar-recordings-title {
+    flex: 1;
+    font-weight: 600;
+}
+
+.toolbar-recordings-body {
+    display: flex;
+    flex-direction: column;
+    width: min(860px, calc(90vw - 2 * var(--space-3)));
+    height: min(420px, 70vh);
+    border: 1px solid var(--border);
+}
+
+/* Shrinking order: 1 quick jump to the mark only → 2 shorten the time → 3 Recording to the mark and ▾ only → 4 arrangements to the menu. */
+@container (max-width: 940px) {
+    .toolbar-goto {
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+
+    .toolbar-goto-text,
+    .toolbar-goto-key {
+        display: none;
+    }
+}
+
+@container (max-width: 800px) {
+    .toolbar-time-clock,
+    .toolbar-time-behind,
+    .toolbar-time-window {
+        display: none;
+    }
+}
+
+@container (max-width: 680px) {
+    .toolbar-mode-recording .toolbar-mode-label {
+        display: none;
+    }
+}
+
+@container (max-width: 580px) {
+    .toolbar-group[data-toolbar-group="panes"] {
+        display: none;
+    }
+}
+
+/* The arrangement switch is in the menu only when hidden from the bar. */
+.toolbar-menu-arrangements {
+    display: none;
+    flex-direction: column;
+}
+
+@container (max-width: 580px) {
+    .toolbar-menu-arrangements {
+        display: flex;
+    }
+}
+
+
+/* The capture mark. Filled, so that it is seen from any pane: capture starts with no operation, and the frame the OS draws around the target is easy to miss.
+   Told by the camera and the text, not only by the color. */
+.toolbar-capturing {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+    height: calc(var(--row-height) + 2px);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--capturing-edge);
+    border-radius: 3px;
+    background-color: var(--capturing);
+    color: var(--capturing-fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.toolbar-capturing:hover {
+    border-color: var(--capturing-fg);
+}
+
+/* The list opened from the capture mark: one row per captured run, packed from the left in the order run → project → target → operations. */
+.capturing {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 30em;
+    white-space: nowrap;
+}
+
+.capturing-heading {
+    font-weight: 600;
+}
+
+.capturing-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.capturing-project,
+.capturing-note {
+    color: var(--fg-muted);
+}
+
+.capturing-target {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 32em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.capturing-note {
+    white-space: normal;
+}
+
